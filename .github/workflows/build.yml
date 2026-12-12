@@ -8,7 +8,7 @@ on:
 permissions:
   contents: write
 
-# v0.2.4: system containers reachable through the LocalStorage inode route
+# v0.2.6: app + share extension share one App Group anchor
 
 jobs:
   build:
@@ -110,11 +110,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v0.2.4-b${{ github.run_number }}" \
+          gh release create "v0.2.6-b${{ github.run_number }}" \
             "$RUNNER_TEMP/iPhoneTheme.ipa" \
             --repo "$GITHUB_REPOSITORY" \
             --title "iPhone主题 未签名IPA" \
-            --notes "v0.2.4: 容器目录内联授权 + 签名权限自适应 + 全简体"
+            --notes "v0.2.6: 共享扩展同组 + 容器路径查询 + 全简体"
 
       - name: Publish diagnostics on failure
         if: failure()
