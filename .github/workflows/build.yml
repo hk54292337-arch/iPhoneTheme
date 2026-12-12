@@ -8,7 +8,7 @@ on:
 permissions:
   contents: write
 
-# v0.4.0: wallpaper write + refresh replicates Erosion exactly
+# v0.4.1: only remove descriptors this app wrote
 
 jobs:
   build:
@@ -158,8 +158,6 @@ jobs:
                   return true
               }
 
-              /// Groups the resigning provisioning profile grants, read from the
-              /// embedded profile so it can be compared with the runtime signature.
               static func profileGroups(_ bundleURL: URL) -> [String] {
                   let url = bundleURL.appendingPathComponent("embedded.mobileprovision")
                   guard let data = try? Data(contentsOf: url),
@@ -345,6 +343,24 @@ jobs:
                   '        }')
           src = src.replace(appear, appear + hook, 1)
 
+          copied = '                copied += 1'
+          assert src.count(copied) == 1, 'copy counter anchor not unique'
+          src = src.replace(copied, '                PosterMarks.record(directory: directory, name: targetName)\n' + copied, 1)
+
+          wipe = ('            for child in (try? fm.contentsOfDirectory(atPath: directory)) ?? [] {\n'
+                  '                try? fm.removeItem(atPath: directory + "/" + child)\n'
+                  '            }')
+          assert src.count(wipe) == 1, 'reset loop anchor not unique'
+          guarded = ('            let keep = Set(PosterMarks.names(for: directory))\n'
+                     '            for child in (try? fm.contentsOfDirectory(atPath: directory)) ?? [] where keep.contains(child) {\n'
+                     '                try? fm.removeItem(atPath: directory + "/" + child)\n'
+                     '            }')
+          src = src.replace(wipe, guarded, 1)
+
+          stale = 'Text("应用后需要重启手机才会生效。「重置壁纸合集」会清掉锁屏壁纸选择器里的第三方壁纸，恢复系统默认。")'
+          assert src.count(stale) == 1, 'footer text not unique'
+          src = src.replace(stale, 'Text("应用后 PosterBoard 会自动打开，请到后台把它上滑关闭。删除只清本 App 写过的壁纸，系统壁纸不会受影响。")', 1)
+
           toolbarAnchor = '        .navigationTitle("自定义锁屏壁纸")\n        .navigationBarTitleDisplayMode(.inline)'
           assert src.count(toolbarAnchor) == 1, 'toolbar anchor not unique'
           toolbar = ('\n        .toolbar {\n'
@@ -362,7 +378,7 @@ jobs:
           assert src.count(disabled) == 1, 'apply disabled anchor not unique'
           button = ('\n\n                Button {\n'
                     '                    _ = PosterCollections.rebuild()\n'
-                    '                    app.respring()\n'
+                    '                    PosterBoardLauncher.open()\n'
                     '                } label: {\n'
                     '                    Label("重建壁纸合集", systemImage: "arrow.clockwise")\n'
                     '                }\n'
@@ -375,6 +391,8 @@ jobs:
           grep -q "PosterCollections.rebuild" Sources/App/PersonalizeTools.swift || { echo "wallpaper refresh patch did not apply"; exit 1; }
           grep -q "PosterBoardLauncher.open" Sources/App/PersonalizeTools.swift || { echo "posterboard hook missing"; exit 1; }
           grep -q "PosterSettingsView()" Sources/App/PersonalizeTools.swift || { echo "settings link missing"; exit 1; }
+          grep -q "PosterMarks.record" Sources/App/PersonalizeTools.swift || { echo "marks record missing"; exit 1; }
+          grep -q "PosterMarks.names" Sources/App/PersonalizeTools.swift || { echo "guarded reset missing"; exit 1; }
 
       - name: Regenerate Xcode project
         working-directory: app
@@ -443,11 +461,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v0.4.0-b${{ github.run_number }}" \
+          gh release create "v0.4.1-b${{ github.run_number }}" \
             "$RUNNER_TEMP/iPhoneTheme.ipa" \
             --repo "$GITHUB_REPOSITORY" \
             --title "iPhone主题 未签名IPA" \
-            --notes "v0.4.0: 壁纸写入与 PosterBoard 刷新完全照 Erosion 实现"
+            --notes "v0.4.1: 只删除本 App 写入的壁纸，新增恢复系统壁纸集合"
 
       - name: Publish failure logs
         if: failure()
