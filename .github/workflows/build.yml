@@ -8,7 +8,7 @@ on:
 permissions:
   contents: write
 
-# v0.2.6: app + share extension share one App Group anchor
+# v0.2.7: LaunchServices container paths, footnote in the user Library
 
 jobs:
   build:
@@ -71,6 +71,27 @@ jobs:
           PY
           grep -q "fidUnavailable" Sources/Access/Hotd0gShim.m || { echo "patch did not apply"; exit 1; }
 
+      - name: Patch footnote path
+        working-directory: app
+        run: |
+          python3 - <<'PY'
+          path = 'Sources/App/PersonalizeTools.swift'
+          src = open(path, encoding='utf-8').read()
+          anchor = (
+              '                guard let container = CrossContainer.locate(identifier: "systemgroup.com.apple.configurationprofiles") else {\n'
+              '                    return ("", nil)\n'
+              '                }\n'
+              '                let directory = container + "/Library/ConfigurationProfiles"')
+          assert src.count(anchor) == 1, 'footnote anchor not unique'
+          patch = (
+              '                // The footnote lives in Library/ConfigurationProfiles, which the\n'
+              '                // bookmark route can grant; no system group container is needed.\n'
+              '                let directory = "/private/var/mobile/Library/ConfigurationProfiles"')
+          open(path, 'w', encoding='utf-8').write(src.replace(anchor, patch, 1))
+          print('patched footnote path')
+          PY
+          grep -q "Library/ConfigurationProfiles" Sources/App/PersonalizeTools.swift || { echo "footnote patch did not apply"; exit 1; }
+
       - name: Regenerate Xcode project
         working-directory: app
         run: |
@@ -110,11 +131,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v0.2.6-b${{ github.run_number }}" \
+          gh release create "v0.2.7-b${{ github.run_number }}" \
             "$RUNNER_TEMP/iPhoneTheme.ipa" \
             --repo "$GITHUB_REPOSITORY" \
             --title "iPhone主题 未签名IPA" \
-            --notes "v0.2.6: 共享扩展同组 + 容器路径查询 + 全简体"
+            --notes "v0.2.7: 锁屏文字直写 Library + 容器路径双通道"
 
       - name: Publish diagnostics on failure
         if: failure()
