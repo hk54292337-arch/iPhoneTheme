@@ -8,7 +8,7 @@ on:
 permissions:
   contents: write
 
-# v0.2.0 retry 2: publish full logs on failure
+# v0.2.0 retry 3
 
 jobs:
   build:
@@ -23,6 +23,7 @@ jobs:
       - name: Fetch sources
         run: |
           mkdir -p "$RUNNER_TEMP/diag"
+          echo "fetch" >> "$RUNNER_TEMP/diag/steps.txt"
           git clone --depth 1 "$SRC" app
           if curl -fsSL --max-time 90 "$ICON" -o app/Sources/Assets.xcassets/AppIcon.appiconset/AppIcon.png; then
             echo "icon replaced"
@@ -33,6 +34,7 @@ jobs:
       - name: Regenerate Xcode project
         working-directory: app
         run: |
+          echo "xcodegen" >> "$RUNNER_TEMP/diag/steps.txt"
           set -o pipefail
           brew install xcodegen 2>&1 | tee "$RUNNER_TEMP/diag/brew.log"
           xcodegen generate 2>&1 | tee "$RUNNER_TEMP/diag/xcodegen.log"
@@ -45,6 +47,7 @@ jobs:
       - name: Build unsigned IPA
         working-directory: app
         run: |
+          echo "build" >> "$RUNNER_TEMP/diag/steps.txt"
           set -o pipefail
           xcodebuild -project Facet.xcodeproj -scheme Facet \
             -configuration Release -sdk iphoneos ARCHS=arm64 \
@@ -69,6 +72,7 @@ jobs:
         run: |
           gh release create "v0.2.0-b${{ github.run_number }}" \
             "$RUNNER_TEMP/iPhoneTheme.ipa" \
+            --repo "$GITHUB_REPOSITORY" \
             --title "iPhone主题 未签名IPA" \
             --notes "unsigned ipa: lock screen wallpapers, keypad themes, lock screen footnote"
 
@@ -77,7 +81,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cd "$RUNNER_TEMP/diag"
-          for f in *.log; do tail -c 200000 "$f" > "short-$f"; done
-          gh release create "diag-b${{ github.run_number }}" short-*.log \
+          cd "$RUNNER_TEMP/diag" || exit 0
+          for f in *.log; do [ -f "$f" ] && tail -c 200000 "$f" > "short-$f"; done
+          gh release create "diag-b${{ github.run_number }}" short-*.log steps.txt \
+            --repo "$GITHUB_REPOSITORY" \
             --title "build diagnostics" --notes "logs from failed run" || true
