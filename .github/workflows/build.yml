@@ -8,12 +8,12 @@ on:
 permissions:
   contents: write
 
-# trigger 3: 响应签名加固
+# v0.2.0: lock screen wallpapers, keypad themes, lock screen footnote
 
 jobs:
   build:
     runs-on: macos-15
-    timeout-minutes: 40
+    timeout-minutes: 45
     env:
       SRC: https://github.com/hk54292337-arch/Facet.git
       ICON: https://gggggka.bond/appicon.png
@@ -25,10 +25,15 @@ jobs:
           git clone --depth 1 "$SRC" app
           if curl -fsSL --max-time 90 "$ICON" -o app/Sources/Assets.xcassets/AppIcon.appiconset/AppIcon.png; then
             echo "icon replaced"
-            ls -l app/Sources/Assets.xcassets/AppIcon.appiconset/
           else
             echo "icon download failed, keep upstream icon"
           fi
+
+      - name: Regenerate Xcode project
+        working-directory: app
+        run: |
+          brew install xcodegen
+          xcodegen generate
 
       - name: Select Xcode
         uses: maxim-lobanov/setup-xcode@v1
@@ -59,7 +64,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v0.1.6-b${{ github.run_number }}" \
+          gh release create "v0.2.0-b${{ github.run_number }}" \
             "$RUNNER_TEMP/iPhoneTheme.ipa" \
             --title "iPhone主题 未签名IPA" \
-            --notes "unsigned ipa with signed license responses"
+            --notes "unsigned ipa: lock screen wallpapers, keypad themes, lock screen footnote"
