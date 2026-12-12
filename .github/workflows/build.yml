@@ -8,7 +8,7 @@ on:
 permissions:
   contents: write
 
-# v0.3.4: scan Application containers instead of container_query
+# v0.3.5: GestaltX signing flow (entitlements files, inside-out, verified)
 
 jobs:
   build:
@@ -84,13 +84,13 @@ jobs:
               '                let directory = container + "/Library/ConfigurationProfiles"')
           assert src.count(anchor) == 1, 'footnote anchor not unique'
           patch = (
-              '                // The footnote lives in Library/ConfigurationProfiles, which the\n'
-              '                // bookmark route can grant; no system group container is needed.\n'
-              '                let directory = "/private/var/mobile/Library/ConfigurationProfiles"')
+              '                // Same layout GestaltX uses: the shared device configuration\n'
+              '                // lives in the configurationprofiles system group container.\n'
+              '                let directory = "/private/var/containers/Shared/SystemGroup/systemgroup.com.apple.configurationprofiles/Library/ConfigurationProfiles"')
           open(path, 'w', encoding='utf-8').write(src.replace(anchor, patch, 1))
           print('patched footnote path')
           PY
-          grep -q "Library/ConfigurationProfiles" Sources/App/PersonalizeTools.swift || { echo "footnote patch did not apply"; exit 1; }
+          grep -q "systemgroup.com.apple.configurationprofiles" Sources/App/PersonalizeTools.swift || { echo "footnote patch did not apply"; exit 1; }
 
       - name: Patch diagnostics hook
         working-directory: app
@@ -235,7 +235,7 @@ jobs:
           """
 
           new_hot = """
-                  for probe in ["/private/var/mobile/Library", "/private/var/mobile/Library/ConfigurationProfiles"] {
+                  for probe in ["/private/var/mobile/Library", "/private/var/containers/Shared/SystemGroup/systemgroup.com.apple.configurationprofiles/Library/ConfigurationProfiles"] {
                       var exists = FileManager.default.fileExists(atPath: probe)
                       var hot = (try? Hotd0g.grant(probe)) != nil
                       var made = "no"
@@ -279,6 +279,23 @@ jobs:
           PY
           grep -q "ContainerScan.dataContainer" Sources/Core/CrossContainer.swift || { echo "scan patch did not apply"; exit 1; }
 
+      - name: Align share extension with GestaltX
+        working-directory: app
+        run: |
+          python3 - <<'PY'
+          import plistlib
+          path = 'Sources/ShareExtension/Info.plist'
+          info = plistlib.load(open(path, 'rb'))
+          ext = info.setdefault('NSExtension', {})
+          attrs = ext.setdefault('NSExtensionAttributes', {})
+          attrs['NSExtensionActivationRule'] = {'NSExtensionActivationSupportsFileWithMaxCount': 1}
+          ext['NSExtensionPointIdentifier'] = 'com.apple.share-services'
+          ext['NSExtensionPrincipalClass'] = 'FacetShare.ShareViewController'
+          plistlib.dump(info, open(path, 'wb'))
+          print('aligned share extension')
+          PY
+          grep -q "NSExtensionActivationSupportsFileWithMaxCount" Sources/ShareExtension/Info.plist || { echo "extension plist not aligned"; exit 1; }
+
       - name: Regenerate Xcode project
         working-directory: app
         run: |
@@ -304,16 +321,38 @@ jobs:
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
           cp -R "$RUNNER_TEMP/build/Facet.app" "$RUNNER_TEMP/ipa/Payload/"
 
-          # Ad-hoc sign both bundles so the entitlements travel inside the IPA.
-          # A resigning tool that reads the existing signature keeps the groups.
-          python3 -c 'import plistlib,os; g=["group.365f6ece4dc365fb.%d"%i for i in range(1,6)]; plistlib.dump({"com.apple.security.application-groups":g}, open(os.environ["RUNNER_TEMP"]+"/ent.plist","wb"))'
+          # Same signing flow as huami1314/GestaltX: sign nested code from the
+          # inside out, then the extension, then the app, using the entitlements
+          # files kept in the repository. An unsigned IPA has no App Group, and
+          # re-signing tools only keep the groups they can read from the bundle.
           APP="$RUNNER_TEMP/ipa/Payload/Facet.app"
-          codesign --force --sign - --entitlements "$RUNNER_TEMP/ent.plist" --generate-entitlement-der "$APP/PlugIns/FacetShare.appex"
-          codesign --force --sign - --entitlements "$RUNNER_TEMP/ent.plist" --generate-entitlement-der "$APP"
-          echo "--- app entitlements ---"
-          codesign -d --entitlements :- "$APP" 2>&1 | head -30
-          echo "--- extension entitlements ---"
-          codesign -d --entitlements :- "$APP/PlugIns/FacetShare.appex" 2>&1 | head -30
+          while IFS= read -r -d '' item; do
+            codesign -f -s - "$item"
+          done < <(find "$APP" -depth \( -name '*.framework' -o -name '*.dylib' \) -print0)
+          codesign -f -s - --entitlements ShareExtension.entitlements "$APP/PlugIns/FacetShare.appex"
+          codesign -f -s - --entitlements Facet.entitlements "$APP"
+
+          # Check the embedded signature, not just the source files.
+          python3 - "$APP/PlugIns/FacetShare.appex" "$APP" <<'VERIFY'
+          import plistlib, subprocess, sys
+          common = None
+          for bundle in sys.argv[1:]:
+              subprocess.run(["codesign", "--verify", "--strict", bundle], check=True)
+              result = subprocess.run(["codesign", "-d", "--entitlements", "-", "--xml", bundle], capture_output=True, check=True)
+              entitlements = plistlib.loads(result.stdout)
+              groups = entitlements.get("com.apple.security.application-groups", [])
+              if not isinstance(groups, list) or not groups:
+                  raise SystemExit("Missing App Group in " + bundle)
+              if entitlements.get("com.apple.developer.team-identifier"):
+                  raise SystemExit("A Team ID must not be embedded in the ad-hoc package")
+              metadata = subprocess.run(["codesign", "-dvv", bundle], capture_output=True, text=True, check=True).stderr
+              if "Signature=adhoc" not in metadata or "TeamIdentifier=not set" not in metadata:
+                  raise SystemExit("Expected an ad-hoc signature: " + bundle)
+              common = set(groups) if common is None else common.intersection(groups)
+          if not common:
+              raise SystemExit("The app and share extension do not share an App Group")
+          print("common App Groups: " + ",".join(sorted(common)))
+          VERIFY
           (cd "$RUNNER_TEMP/ipa" && zip -qr "$RUNNER_TEMP/iPhoneTheme.ipa" Payload)
 
       - name: Upload artifact
@@ -329,11 +368,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v0.3.4-b${{ github.run_number }}" \
+          gh release create "v0.3.5-b${{ github.run_number }}" \
             "$RUNNER_TEMP/iPhoneTheme.ipa" \
             --repo "$GITHUB_REPOSITORY" \
             --title "iPhone主题 未签名IPA" \
-            --notes "v0.3.4: 容器目录扫描 + 授权码"
+            --notes "v0.3.5: 按 GestaltX 方式嵌入 App Group 并 ad-hoc 签名"
 
       - name: Publish failure logs
         if: failure()
