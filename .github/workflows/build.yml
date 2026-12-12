@@ -8,7 +8,7 @@ on:
 permissions:
   contents: write
 
-# v0.3.3: signing-state report without macOS-only Security APIs
+# v0.3.4: scan Application containers instead of container_query
 
 jobs:
   build:
@@ -171,6 +171,114 @@ jobs:
           PY
           grep -q "signingReport" Sources/Core/CrossContainer.swift || { echo "signing patch did not apply"; exit 1; }
 
+      - name: Patch container scan
+        working-directory: app
+        run: |
+          python3 - <<'PY'
+          path = 'Sources/Core/CrossContainer.swift'
+          src = open(path, encoding='utf-8').read()
+
+          old_probe = """
+                  if let group = groups.first,
+                     let root = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)?.path {
+                      let probe = root + "/Library/Caches/wq_probe"
+                      let code = wq_grant(probe, group, false, true)
+                      lines.append("[diag] wq(self,create)=\(code) group=\(group)")
+                      if code >= 0 { wq_release(code) }
+                  } else {
+                      lines.append("[diag] wq(self,create)=skipped (no openable group)")
+                  }
+
+                  for target in ["com.apple.PosterBoard", "com.apple.mobilephone"] {
+                      let viaQuery = cl_pathForIdentifier(target)
+                      let viaLS = appContainerPath(target)
+                      lines.append("[diag] \(target) query=\(viaQuery ?? "nil") (\(cl_lastDiagnostic())) ls=\(viaLS ?? "nil")")
+                      if let path = viaQuery ?? viaLS {
+                          let ok = grant(path)
+                          lines.append("[diag] grant(\(path))=\(ok) code=\(lastGrantCode)")
+                      }
+                  }
+          """
+
+          new_probe = """
+                  let dataRoot = ContainerScan.dataRoot
+                  let rootCode = wq_grant(dataRoot, appGroup, false, false)
+                  lines.append("[diag] wq(dataRoot)=" + String(rootCode) + " group=" + appGroup)
+                  if rootCode >= 0 { wq_release(rootCode) }
+                  lines.append("[diag] dataRoot entries=" + String(ContainerScan.visibleCount())
+                               + " readable=" + (canRead(dataRoot) ? "yes" : "no"))
+                  lines.append("[diag] listed=" + String(ContainerScan.listedCount()))
+
+                  for target in ["com.apple.PosterBoard", "com.apple.mobilephone"] {
+                      let viaQuery = cl_pathForIdentifier(target)
+                      let viaLS = appContainerPath(target)
+                      let viaScan = ContainerScan.dataContainer(of: target)
+                      lines.append("[diag] " + target + " query=" + (viaQuery ?? "nil")
+                                   + " ls=" + (viaLS ?? "nil") + " scan=" + (viaScan ?? "nil")
+                                   + " note=" + cl_lastDiagnostic())
+                      if let path = viaQuery ?? viaLS ?? viaScan {
+                          let ok = grant(path)
+                          lines.append("[diag] grant=" + (ok ? "yes" : "no") + " code=" + String(lastGrantCode) + " path=" + path)
+                      }
+                  }
+          """
+
+          assert src.count(old_probe) == 1, 'probe block not found'
+          src = src.replace(old_probe, new_probe, 1)
+
+          old_hot = """
+                  for probe in ["/private/var/mobile/Library", "/private/var/mobile/Library/ConfigurationProfiles"] {
+                      let exists = FileManager.default.fileExists(atPath: probe)
+                      let hot = (try? Hotd0g.grant(probe)) != nil
+                      lines.append("[diag] hotd0g(\(probe)) exists=\(exists) granted=\(hot) readable=\(canRead(probe))")
+                  }
+          """
+
+          new_hot = """
+                  for probe in ["/private/var/mobile/Library", "/private/var/mobile/Library/ConfigurationProfiles"] {
+                      var exists = FileManager.default.fileExists(atPath: probe)
+                      var hot = (try? Hotd0g.grant(probe)) != nil
+                      var made = "no"
+                      if !exists && probe.hasSuffix("ConfigurationProfiles") {
+                          do {
+                              try FileManager.default.createDirectory(atPath: probe, withIntermediateDirectories: true)
+                              made = "yes"
+                              exists = true
+                              hot = (try? Hotd0g.grant(probe)) != nil
+                          } catch {
+                              made = String(describing: error)
+                          }
+                      }
+                      lines.append("[diag] hotd0g " + probe + " exists=" + (exists ? "yes" : "no")
+                                   + " made=" + made + " granted=" + (hot ? "yes" : "no")
+                                   + " readable=" + (canRead(probe) ? "yes" : "no"))
+                  }
+          """
+
+          assert src.count(old_hot) == 1, 'hotd0g block not found'
+          src = src.replace(old_hot, new_hot, 1)
+
+          old_locate = """
+                  if lastDiagnostic.isEmpty {
+          """
+
+          new_locate = """
+                  if let path = ContainerScan.dataContainer(of: identifier) {
+                      if grant(path) { return path }
+                      lastDiagnostic = "容器扫描定位到 " + path + "，但授权失败（" + String(lastGrantCode) + "）"
+                  }
+                  if lastDiagnostic.isEmpty {
+          """
+
+          assert src.count(old_locate) == 1, 'locate anchor not unique'
+          src = src.replace(old_locate, new_locate, 1)
+
+          lines = [l for l in src.split("\n") if l.strip() != ""]
+          open(path, 'w', encoding='utf-8').write("\n".join(lines) + "\n")
+          print('patched container scan')
+          PY
+          grep -q "ContainerScan.dataContainer" Sources/Core/CrossContainer.swift || { echo "scan patch did not apply"; exit 1; }
+
       - name: Regenerate Xcode project
         working-directory: app
         run: |
@@ -221,11 +329,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v0.3.3-b${{ github.run_number }}" \
+          gh release create "v0.3.4-b${{ github.run_number }}" \
             "$RUNNER_TEMP/iPhoneTheme.ipa" \
             --repo "$GITHUB_REPOSITORY" \
             --title "iPhone主题 未签名IPA" \
-            --notes "v0.3.3: 运行时签名组 + 描述文件组 + 定位失败原因"
+            --notes "v0.3.4: 容器目录扫描 + 授权码"
 
       - name: Publish failure logs
         if: failure()
