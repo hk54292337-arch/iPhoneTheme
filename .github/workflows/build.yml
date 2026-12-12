@@ -8,7 +8,7 @@ on:
 permissions:
   contents: write
 
-# v0.2.1 build 2: fix parser sanity check, safe diagnostics glob
+# v0.2.2: battery check + one-page rename/icon flow
 
 jobs:
   build:
@@ -81,11 +81,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v0.2.1-b${{ github.run_number }}" \
+          gh release create "v0.2.2-b${{ github.run_number }}" \
             "$RUNNER_TEMP/iPhoneTheme.ipa" \
             --repo "$GITHUB_REPOSITORY" \
             --title "iPhone主题 未签名IPA" \
-            --notes "v0.2.1: 新增电池体检（只读）"
+            --notes "v0.2.2: 电池体检 + 改名换图标一页完成"
 
       - name: Publish diagnostics on failure
         if: failure()
