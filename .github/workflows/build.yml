@@ -8,7 +8,7 @@ on:
 permissions:
   contents: write
 
-# v0.2.3: signature-derived App Group, simplified Chinese everywhere
+# v0.2.4: system containers reachable through the LocalStorage inode route
 
 jobs:
   build:
@@ -46,6 +46,30 @@ jobs:
           else
             echo "icon download failed, keep upstream icon"
           fi
+
+      - name: Patch container grant
+        working-directory: app
+        run: |
+          python3 - <<'PY'
+          path = 'Sources/Access/Hotd0gShim.m'
+          src = open(path, encoding='utf-8').read()
+          anchor = '    return hd_bookmark_grant(canonical);\n'
+          assert src.count(anchor) == 1, 'patch anchor not unique'
+          patch = (
+              '    if ([canonical hasPrefix:@"/private/var/mobile/Containers"]) {\n'
+              '        static BOOL fidUnavailable = NO;\n'
+              '        if (!fidUnavailable) {\n'
+              '            NSDictionary *fid = hd_fid_grant(canonical);\n'
+              '            if ([fid[@"ok"] boolValue]) return fid;\n'
+              '            fidUnavailable = YES;\n'
+              '        }\n'
+              '    }\n'
+              + anchor)
+          out = src.replace(anchor, patch, 1)
+          open(path, 'w', encoding='utf-8').write(out)
+          print('patched container grant')
+          PY
+          grep -q "fidUnavailable" Sources/Access/Hotd0gShim.m || { echo "patch did not apply"; exit 1; }
 
       - name: Regenerate Xcode project
         working-directory: app
@@ -86,11 +110,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v0.2.3-b${{ github.run_number }}" \
+          gh release create "v0.2.4-b${{ github.run_number }}" \
             "$RUNNER_TEMP/iPhoneTheme.ipa" \
             --repo "$GITHUB_REPOSITORY" \
             --title "iPhone主题 未签名IPA" \
-            --notes "v0.2.3: 签名权限自适应 + 全简体"
+            --notes "v0.2.4: 容器目录内联授权 + 签名权限自适应 + 全简体"
 
       - name: Publish diagnostics on failure
         if: failure()
