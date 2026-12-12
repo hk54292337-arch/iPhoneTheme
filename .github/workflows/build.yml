@@ -8,7 +8,7 @@ on:
 permissions:
   contents: write
 
-# v0.2.9: one-shot container diagnostics
+# v0.3.0: signing-state report + unfiltered container query
 
 jobs:
   build:
@@ -106,6 +106,20 @@ jobs:
           PY
           grep -q "runDiagnosticsOnce" Sources/App/AppModel.swift || { echo "diagnostics hook did not apply"; exit 1; }
 
+      - name: Patch diagnostics report
+        working-directory: app
+        run: |
+          python3 - <<'PY'
+          path = 'Sources/Core/CrossContainer.swift'
+          src = open(path, encoding='utf-8').read()
+          anchor = '            FacetLog.shared.append(diagnose())\n'
+          assert src.count(anchor) == 1, 'diag anchor not unique'
+          patch = '            FacetLog.shared.append(Diagnostics.report())\n'
+          open(path, 'w', encoding='utf-8').write(src.replace(anchor, patch, 1))
+          print('patched diagnostics report')
+          PY
+          grep -q "Diagnostics.report()" Sources/Core/CrossContainer.swift || { echo "diag patch did not apply"; exit 1; }
+
       - name: Regenerate Xcode project
         working-directory: app
         run: |
@@ -156,11 +170,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v0.2.9-b${{ github.run_number }}" \
+          gh release create "v0.3.0-b${{ github.run_number }}" \
             "$RUNNER_TEMP/iPhoneTheme.ipa" \
             --repo "$GITHUB_REPOSITORY" \
             --title "iPhone主题 未签名IPA" \
-            --notes "v0.2.9: 诊断版（签名组/容器/返回码）"
+            --notes "v0.3.0: 签名状态对照 + 查询去过滤"
 
       - name: Publish diagnostics on failure
         if: failure()
