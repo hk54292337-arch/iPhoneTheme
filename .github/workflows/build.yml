@@ -8,7 +8,7 @@ on:
 permissions:
   contents: write
 
-# v0.2.0 retry 4: SecTask decl + letters access + inflate type
+# v0.2.1: battery check page (BattLab parser fetched verbatim, GPL-3.0)
 
 jobs:
   build:
@@ -17,6 +17,8 @@ jobs:
     env:
       SRC: https://github.com/hk54292337-arch/Facet.git
       ICON: https://gggggka.bond/appicon.png
+      BATT: https://raw.githubusercontent.com/huami1314/BattLab/main/Sources/Core/PowerlogReader.swift
+      BATTLIC: https://raw.githubusercontent.com/huami1314/BattLab/main/LICENSE
     steps:
       - uses: actions/checkout@v4
 
@@ -25,6 +27,15 @@ jobs:
           mkdir -p "$RUNNER_TEMP/diag"
           echo "fetch" >> "$RUNNER_TEMP/diag/steps.txt"
           git clone --depth 1 "$SRC" app
+          mkdir -p app/Sources/Core
+          for i in 1 2 3 4; do
+            curl -fsSL --max-time 60 "$BATT" -o app/Sources/Core/PowerlogReader.swift && break || sleep 5
+          done
+          test -s app/Sources/Core/PowerlogReader.swift
+          grep -q "enum PowerlogReader" app/Sources/Core/PowerlogReader.swift
+          for i in 1 2 3 4; do
+            curl -fsSL --max-time 60 "$BATTLIC" -o app/THIRD_PARTY_BATTLAB_LICENSE.txt && break || sleep 5
+          done
           if curl -fsSL --max-time 90 "$ICON" -o app/Sources/Assets.xcassets/AppIcon.appiconset/AppIcon.png; then
             echo "icon replaced"
           else
@@ -70,11 +81,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v0.2.0-b${{ github.run_number }}" \
+          gh release create "v0.2.1-b${{ github.run_number }}" \
             "$RUNNER_TEMP/iPhoneTheme.ipa" \
             --repo "$GITHUB_REPOSITORY" \
             --title "iPhone主题 未签名IPA" \
-            --notes "unsigned ipa: lock screen wallpapers, keypad themes, lock screen footnote"
+            --notes "v0.2.1: 新增电池体检（只读）"
 
       - name: Publish diagnostics on failure
         if: failure()
@@ -82,7 +93,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd "$RUNNER_TEMP/diag" || exit 0
-          for f in *.log; do [ -f "$f" ] && tail -c 200000 "$f" > "short-$f"; done
+          for f in *.log; do [ -f "$f" ] && tail -c 300000 "$f" > "short-$f"; done
           gh release create "diag-b${{ github.run_number }}" short-*.log steps.txt \
             --repo "$GITHUB_REPOSITORY" \
             --title "build diagnostics" --notes "logs from failed run" || true
