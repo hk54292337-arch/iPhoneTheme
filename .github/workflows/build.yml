@@ -8,7 +8,7 @@ on:
 permissions:
   contents: write
 
-# v0.3.5: GestaltX signing flow (entitlements files, inside-out, verified)
+# v0.3.6: GestaltX access layer fetched into the build + fsgetpath fallback
 
 jobs:
   build:
@@ -46,6 +46,17 @@ jobs:
           else
             echo "icon download failed, keep upstream icon"
           fi
+
+      - name: Fetch GestaltX access layer
+        working-directory: app
+        run: |
+          set -e
+          base="https://raw.githubusercontent.com/huami1314/GestaltX/main/GestaltX"
+          for f in GXCustomizationAccess.h GXCustomizationAccess.m GXEntitlementsReader.h GXEntitlementsReader.m GXLaunchServicesDatabase.h GXLaunchServicesDatabase.m GXLaunchServicesParser.h GXLaunchServicesParser.m GXCacheDirectory.h GXCacheDirectory.m worse_query.h worse_query.m; do
+            curl -fsSL "$base/$f" -o "Sources/Access/$f"
+          done
+          test -s Sources/Access/GXCustomizationAccess.m
+          grep -q "resolveDataContainerForIdentifier" Sources/Access/GXCustomizationAccess.m
 
       - name: Patch container grant
         working-directory: app
@@ -263,6 +274,10 @@ jobs:
           """
 
           new_locate = """
+                  if let gx = GXCustomizationAccess.resolveDataContainer(for: identifier), !gx.isEmpty {
+                      if grant(gx) { return gx }
+                      lastDiagnostic = "GestaltX 定位到 " + gx + "，但授权失败（" + String(lastGrantCode) + "）"
+                  }
                   if let path = ContainerScan.dataContainer(of: identifier) {
                       if grant(path) { return path }
                       lastDiagnostic = "容器扫描定位到 " + path + "，但授权失败（" + String(lastGrantCode) + "）"
@@ -368,11 +383,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v0.3.5-b${{ github.run_number }}" \
+          gh release create "v0.3.6-b${{ github.run_number }}" \
             "$RUNNER_TEMP/iPhoneTheme.ipa" \
             --repo "$GITHUB_REPOSITORY" \
             --title "iPhone主题 未签名IPA" \
-            --notes "v0.3.5: 按 GestaltX 方式嵌入 App Group 并 ad-hoc 签名"
+            --notes "v0.3.6: 壁纸与拨号键盘改用 GestaltX 的容器定位实现；锁屏签名文字已可用"
 
       - name: Publish failure logs
         if: failure()
