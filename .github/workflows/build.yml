@@ -8,7 +8,7 @@ on:
 permissions:
   contents: write
 
-# v0.3.9: wallpaper completion follows Erosion (open PosterBoard)
+# v0.4.0: wallpaper settings page + Erosion completion flow
 
 jobs:
   build:
@@ -345,6 +345,19 @@ jobs:
                   '        }')
           src = src.replace(appear, appear + hook, 1)
 
+          toolbarAnchor = '        .navigationTitle("自定义锁屏壁纸")\n        .navigationBarTitleDisplayMode(.inline)'
+          assert src.count(toolbarAnchor) == 1, 'toolbar anchor not unique'
+          toolbar = ('\n        .toolbar {\n'
+                     '            ToolbarItem(placement: .topBarTrailing) {\n'
+                     '                NavigationLink {\n'
+                     '                    PosterSettingsView()\n'
+                     '                } label: {\n'
+                     '                    Image(systemName: "gearshape")\n'
+                     '                }\n'
+                     '            }\n'
+                     '        }')
+          src = src.replace(toolbarAnchor, toolbarAnchor + toolbar, 1)
+
           disabled = '                .disabled(model.busy || model.containerPath.isEmpty || model.selectedCount == 0)'
           assert src.count(disabled) == 1, 'apply disabled anchor not unique'
           button = ('\n\n                Button {\n'
@@ -367,6 +380,7 @@ jobs:
           grep -q "app.respring()" Sources/App/PersonalizeTools.swift || { echo "respring hook missing"; exit 1; }
           grep -q "PosterBoardFix.finish" Sources/App/PersonalizeTools.swift || { echo "mirror hook missing"; exit 1; }
           grep -q "PosterBoardLauncher.open" Sources/App/PersonalizeTools.swift || { echo "posterboard hook missing"; exit 1; }
+          grep -q "PosterSettingsView()" Sources/App/PersonalizeTools.swift || { echo "settings link missing"; exit 1; }
 
       - name: Regenerate Xcode project
         working-directory: app
@@ -435,11 +449,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v0.3.9-b${{ github.run_number }}" \
+          gh release create "v0.4.0-b${{ github.run_number }}" \
             "$RUNNER_TEMP/iPhoneTheme.ipa" \
             --repo "$GITHUB_REPOSITORY" \
             --title "iPhone主题 未签名IPA" \
-            --notes "v0.3.9: 应用后自动打开 PosterBoard（Erosion 同款完成流程）"
+            --notes "v0.4.0: 壁纸设置页（三项重置）+ 应用后打开 PosterBoard"
 
       - name: Publish failure logs
         if: failure()
