@@ -8,6 +8,8 @@ on:
 permissions:
   contents: write
 
+# trigger 2: 去掉底部授权条
+
 jobs:
   build:
     runs-on: macos-15
@@ -60,4 +62,4 @@ jobs:
           gh release create "v0.1.5-b${{ github.run_number }}" \
             "$RUNNER_TEMP/iPhoneTheme.ipa" \
             --title "iPhone主题 未签名IPA" \
-            --notes "unsinged ipa for sideloading"
+            --notes "unsigned ipa for sideloading"
