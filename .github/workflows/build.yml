@@ -8,7 +8,7 @@ on:
 permissions:
   contents: write
 
-# v0.3.7: wallpaper apply triggers a respring; Clear Collections button
+# v0.3.8: collections descriptor mirrored to the second provider + refresh flag
 
 jobs:
   build:
@@ -356,11 +356,16 @@ jobs:
                     '                .disabled(model.busy || model.containerPath.isEmpty)')
           src = src.replace(disabled, disabled + button, 1)
 
+          call = '        return copied\n'
+          assert src.count(call) == 1, 'apply return anchor not unique'
+          src = src.replace(call, '        PosterBoardFix.finish(packages: packages, container: container, store: store)\n' + call, 1)
+
           open(path, 'w', encoding='utf-8').write(src)
           print('patched wallpaper refresh')
           PY
           grep -q "PosterCollections.rebuild" Sources/App/PersonalizeTools.swift || { echo "wallpaper refresh patch did not apply"; exit 1; }
           grep -q "app.respring()" Sources/App/PersonalizeTools.swift || { echo "respring hook missing"; exit 1; }
+          grep -q "PosterBoardFix.finish" Sources/App/PersonalizeTools.swift || { echo "mirror hook missing"; exit 1; }
 
       - name: Regenerate Xcode project
         working-directory: app
@@ -429,11 +434,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v0.3.7-b${{ github.run_number }}" \
+          gh release create "v0.3.8-b${{ github.run_number }}" \
             "$RUNNER_TEMP/iPhoneTheme.ipa" \
             --repo "$GITHUB_REPOSITORY" \
             --title "iPhone主题 未签名IPA" \
-            --notes "v0.3.7: 应用壁纸后自动 respring；新增「重建壁纸合集」"
+            --notes "v0.3.8: 壁纸同时写入两个 Collections 提供者并设置刷新标记"
 
       - name: Publish failure logs
         if: failure()
