@@ -8,7 +8,7 @@ on:
 permissions:
   contents: write
 
-# v0.3.0: signing-state report + unfiltered container query
+# v0.3.1: signing-state report, unfiltered query, reliable logs
 
 jobs:
   build:
@@ -170,18 +170,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v0.3.0-b${{ github.run_number }}" \
+          gh release create "v0.3.1-b${{ github.run_number }}" \
             "$RUNNER_TEMP/iPhoneTheme.ipa" \
             --repo "$GITHUB_REPOSITORY" \
             --title "iPhone主题 未签名IPA" \
-            --notes "v0.3.0: 签名状态对照 + 查询去过滤"
+            --notes "v0.3.1: 签名状态对照 + 查询去过滤"
 
       - name: Publish diagnostics on failure
         if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cd "$RUNNER_TEMP/diag" || exit 0
+          mkdir -p "$RUNNER_TEMP/diag"
+          cd "$RUNNER_TEMP/diag"
+          [ -f steps.txt ] || echo "no steps recorded - failure happened before checkout" > steps.txt
           for f in *.log; do [ -f "$f" ] && tail -c 300000 "$f" > "short-$f"; done
           ARGS="steps.txt"
           for f in short-*.log; do [ -f "$f" ] && ARGS="$ARGS $f"; done
