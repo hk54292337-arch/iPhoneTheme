@@ -8,7 +8,7 @@ on:
 permissions:
   contents: write
 
-# v0.2.8: embed App Group entitlements with an ad-hoc signature
+# v0.2.9: one-shot container diagnostics
 
 jobs:
   build:
@@ -92,6 +92,20 @@ jobs:
           PY
           grep -q "Library/ConfigurationProfiles" Sources/App/PersonalizeTools.swift || { echo "footnote patch did not apply"; exit 1; }
 
+      - name: Patch diagnostics hook
+        working-directory: app
+        run: |
+          python3 - <<'PY'
+          path = 'Sources/App/AppModel.swift'
+          src = open(path, encoding='utf-8').read()
+          anchor = '        await rescan(showSpinner: cards.isEmpty)\n'
+          assert src.count(anchor) == 1, 'diagnostics anchor not unique'
+          patch = '        CrossContainer.runDiagnosticsOnce()\n' + anchor
+          open(path, 'w', encoding='utf-8').write(src.replace(anchor, patch, 1))
+          print('patched diagnostics hook')
+          PY
+          grep -q "runDiagnosticsOnce" Sources/App/AppModel.swift || { echo "diagnostics hook did not apply"; exit 1; }
+
       - name: Regenerate Xcode project
         working-directory: app
         run: |
@@ -142,11 +156,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v0.2.8-b${{ github.run_number }}" \
+          gh release create "v0.2.9-b${{ github.run_number }}" \
             "$RUNNER_TEMP/iPhoneTheme.ipa" \
             --repo "$GITHUB_REPOSITORY" \
             --title "iPhone主题 未签名IPA" \
-            --notes "v0.2.8: 内嵌 App Group 权限 + 锁屏文字直写 Library"
+            --notes "v0.2.9: 诊断版（签名组/容器/返回码）"
 
       - name: Publish diagnostics on failure
         if: failure()
