@@ -8,7 +8,7 @@ on:
 permissions:
   contents: write
 
-# v0.2.7: LaunchServices container paths, footnote in the user Library
+# v0.2.8: embed App Group entitlements with an ad-hoc signature
 
 jobs:
   build:
@@ -116,6 +116,17 @@ jobs:
             CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/build" build 2>&1 | tee "$RUNNER_TEMP/diag/xcodebuild.log"
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
           cp -R "$RUNNER_TEMP/build/Facet.app" "$RUNNER_TEMP/ipa/Payload/"
+
+          # Ad-hoc sign both bundles so the entitlements travel inside the IPA.
+          # A resigning tool that reads the existing signature keeps the groups.
+          python3 -c 'import plistlib,os; g=["group.365f6ece4dc365fb.%d"%i for i in range(1,6)]; plistlib.dump({"com.apple.security.application-groups":g}, open(os.environ["RUNNER_TEMP"]+"/ent.plist","wb"))'
+          APP="$RUNNER_TEMP/ipa/Payload/Facet.app"
+          codesign --force --sign - --entitlements "$RUNNER_TEMP/ent.plist" --generate-entitlement-der "$APP/PlugIns/FacetShare.appex"
+          codesign --force --sign - --entitlements "$RUNNER_TEMP/ent.plist" --generate-entitlement-der "$APP"
+          echo "--- app entitlements ---"
+          codesign -d --entitlements :- "$APP" 2>&1 | head -30
+          echo "--- extension entitlements ---"
+          codesign -d --entitlements :- "$APP/PlugIns/FacetShare.appex" 2>&1 | head -30
           (cd "$RUNNER_TEMP/ipa" && zip -qr "$RUNNER_TEMP/iPhoneTheme.ipa" Payload)
 
       - name: Upload artifact
@@ -131,11 +142,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v0.2.7-b${{ github.run_number }}" \
+          gh release create "v0.2.8-b${{ github.run_number }}" \
             "$RUNNER_TEMP/iPhoneTheme.ipa" \
             --repo "$GITHUB_REPOSITORY" \
             --title "iPhone主题 未签名IPA" \
-            --notes "v0.2.7: 锁屏文字直写 Library + 容器路径双通道"
+            --notes "v0.2.8: 内嵌 App Group 权限 + 锁屏文字直写 Library"
 
       - name: Publish diagnostics on failure
         if: failure()
