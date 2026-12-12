@@ -8,7 +8,7 @@ on:
 permissions:
   contents: write
 
-# v0.4.1: only remove descriptors this app wrote
+# v0.4.2: store version that holds the provider
 
 jobs:
   build:
@@ -394,6 +394,36 @@ jobs:
           grep -q "PosterMarks.record" Sources/App/PersonalizeTools.swift || { echo "marks record missing"; exit 1; }
           grep -q "PosterMarks.names" Sources/App/PersonalizeTools.swift || { echo "guarded reset missing"; exit 1; }
 
+      - name: Patch store version
+        working-directory: app
+        run: |
+          python3 - <<'PY'
+          path = 'Sources/App/PersonalizeTools.swift'
+          src = open(path, encoding='utf-8').read()
+          old = ('        var version = "61"\n'
+                 '        if let children = try? FileManager.default.contentsOfDirectory(atPath: root),\n'
+                 '           let highest = children.compactMap({ Int($0) }).max() {\n'
+                 '            version = String(highest)\n'
+                 '        }\n')
+          assert src.count(old) == 1, 'version block not unique'
+          new = ('        var version = "61"\n'
+                 '        let candidates = ((try? FileManager.default.contentsOfDirectory(atPath: root)) ?? [])\n'
+                 '            .compactMap { Int($0) }.sorted(by: >)\n'
+                 '        if !FileManager.default.fileExists(atPath: root + "/61/Extensions/" + target.extensionID) {\n'
+                 '            if let match = candidates.first(where: {\n'
+                 '                FileManager.default.fileExists(atPath: root + "/" + String($0) + "/Extensions/" + target.extensionID)\n'
+                 '            }) {\n'
+                 '                version = String(match)\n'
+                 '            } else if let highest = candidates.first {\n'
+                 '                version = String(highest)\n'
+                 '            }\n'
+                 '        }\n')
+          src = src.replace(old, new, 1)
+          open(path, 'w', encoding='utf-8').write(src)
+          print('patched store version')
+          PY
+          grep -q "candidates.first(where" Sources/App/PersonalizeTools.swift || { echo "version patch did not apply"; exit 1; }
+
       - name: Regenerate Xcode project
         working-directory: app
         run: |
@@ -461,11 +491,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v0.4.1-b${{ github.run_number }}" \
+          gh release create "v0.4.2-b${{ github.run_number }}" \
             "$RUNNER_TEMP/iPhoneTheme.ipa" \
             --repo "$GITHUB_REPOSITORY" \
             --title "iPhone主题 未签名IPA" \
-            --notes "v0.4.1: 只删除本 App 写入的壁纸，新增恢复系统壁纸集合"
+            --notes "v0.4.2: 写入与 Erosion 相同的 store 版本目录，打开 PosterBoard 三路兜底"
 
       - name: Publish failure logs
         if: failure()
