@@ -8,7 +8,7 @@ on:
 permissions:
   contents: write
 
-# v0.3.1: signing-state report, unfiltered query, reliable logs
+# v0.3.2: signing-state report, unfiltered query, logs always reachable
 
 jobs:
   build:
@@ -106,19 +106,58 @@ jobs:
           PY
           grep -q "runDiagnosticsOnce" Sources/App/AppModel.swift || { echo "diagnostics hook did not apply"; exit 1; }
 
-      - name: Patch diagnostics report
+      - name: Patch signing report
         working-directory: app
         run: |
           python3 - <<'PY'
           path = 'Sources/Core/CrossContainer.swift'
           src = open(path, encoding='utf-8').read()
-          anchor = '            FacetLog.shared.append(diagnose())\n'
-          assert src.count(anchor) == 1, 'diag anchor not unique'
-          patch = '            FacetLog.shared.append(Diagnostics.report())\n'
-          open(path, 'w', encoding='utf-8').write(src.replace(anchor, patch, 1))
-          print('patched diagnostics report')
+          hook = '            FacetLog.shared.append(diagnose())\n'
+          assert src.count(hook) == 1, 'hook anchor not unique'
+          src = src.replace(hook, '            FacetLog.shared.append(diagnose() + "\\n" + signingReport())\n', 1)
+          anchor = '    /// Writes a file in place. Foundation'
+          assert src.count(anchor) == 1, 'insert anchor not unique'
+          snippet = r"""
+              static func signingReport() -> String {
+                  var lines: [String] = ["[sign] bundle=" + (Bundle.main.bundleIdentifier ?? "?")]
+                  let app = entDict(Bundle.main.bundleURL)
+                  let ag = (app?["com.apple.security.application-groups"] as? [String]) ?? []
+                  lines.append("[sign] app.appid=" + ((app?["application-identifier"] as? String) ?? "-")
+                               + " groups=" + String(ag.count) + " [" + ag.joined(separator: ",") + "]")
+                  var eg: [String] = []
+                  var n = 0
+                  if let dir = Bundle.main.builtInPlugInsURL,
+                     let items = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) {
+                      for it in items where it.pathExtension == "appex" {
+                          n += 1
+                          let e = entDict(it)
+                          let g = (e?["com.apple.security.application-groups"] as? [String]) ?? []
+                          lines.append("[sign] ext " + it.lastPathComponent
+                                       + " appid=" + ((e?["application-identifier"] as? String) ?? "-")
+                                       + " groups=" + String(g.count) + " [" + g.joined(separator: ",") + "]")
+                          if !g.isEmpty { eg = g }
+                      }
+                  }
+                  if n == 0 { lines.append("[sign] ext none") }
+                  lines.append("[sign] match=" + (Set(ag) == Set(eg) && !eg.isEmpty ? "yes" : "no"))
+                  return lines.joined(separator: "\n")
+              }
+
+              static func entDict(_ url: URL) -> [String: Any]? {
+                  var code: SecStaticCode?
+                  guard SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess, let sc = code else { return nil }
+                  var info: CFDictionary?
+                  guard SecCodeCopySigningInformation(sc, SecCSFlags(rawValue: 2), &info) == errSecSuccess,
+                        let d = info as? [String: Any] else { return nil }
+                  return d["entitlements-dict"] as? [String: Any]
+              }
+
+          """.replace("\n          ", "\n")
+          src = src.replace(anchor, snippet + "\n" + anchor, 1)
+          open(path, 'w', encoding='utf-8').write(src)
+          print('patched signing report')
           PY
-          grep -q "Diagnostics.report()" Sources/Core/CrossContainer.swift || { echo "diag patch did not apply"; exit 1; }
+          grep -q "signingReport" Sources/Core/CrossContainer.swift || { echo "signing patch did not apply"; exit 1; }
 
       - name: Regenerate Xcode project
         working-directory: app
@@ -170,23 +209,33 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v0.3.1-b${{ github.run_number }}" \
+          gh release create "v0.3.2-b${{ github.run_number }}" \
             "$RUNNER_TEMP/iPhoneTheme.ipa" \
             --repo "$GITHUB_REPOSITORY" \
             --title "iPhone主题 未签名IPA" \
-            --notes "v0.3.1: 签名状态对照 + 查询去过滤"
+            --notes "v0.3.2: 签名状态打印 + 构建错误可见"
 
-      - name: Publish diagnostics on failure
+      - name: Publish failure logs
         if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p "$RUNNER_TEMP/diag"
-          cd "$RUNNER_TEMP/diag"
-          [ -f steps.txt ] || echo "no steps recorded - failure happened before checkout" > steps.txt
-          for f in *.log; do [ -f "$f" ] && tail -c 300000 "$f" > "short-$f"; done
-          ARGS="steps.txt"
-          for f in short-*.log; do [ -f "$f" ] && ARGS="$ARGS $f"; done
-          gh release create "diag-b${{ github.run_number }}" $ARGS \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "build diagnostics" --notes "logs from failed run" || true
+          D="$RUNNER_TEMP/diag"
+          mkdir -p "$D"
+          cd "$D"
+          [ -f steps.txt ] || echo "no steps recorded" > steps.txt
+          if [ -f xcodebuild.log ]; then
+            grep -m 10 -E "error:" xcodebuild.log | sed 's/^/::error::/' || true
+          fi
+          cd "$GITHUB_WORKSPACE"
+          mkdir -p diag
+          for f in "$D"/*.log; do
+            if [ -f "$f" ]; then tail -c 200000 "$f" > "diag/$(basename "$f")"; fi
+          done
+          cp "$D/steps.txt" diag/steps.txt || true
+          git config user.email "ci@local"
+          git config user.name "ci"
+          git checkout -B diag-logs
+          git add -A diag
+          git commit -m "diag ${{ github.run_number }}" || exit 0
+          git push -f origin diag-logs || echo "push failed"
