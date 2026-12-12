@@ -8,7 +8,7 @@ on:
 permissions:
   contents: write
 
-# trigger 2: 去掉底部授权条
+# trigger 3: 响应签名加固
 
 jobs:
   build:
@@ -59,7 +59,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v0.1.5-b${{ github.run_number }}" \
+          gh release create "v0.1.6-b${{ github.run_number }}" \
             "$RUNNER_TEMP/iPhoneTheme.ipa" \
             --title "iPhone主题 未签名IPA" \
-            --notes "unsigned ipa for sideloading"
+            --notes "unsigned ipa with signed license responses"
