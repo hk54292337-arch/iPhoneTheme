@@ -8,7 +8,7 @@ on:
 permissions:
   contents: write
 
-# v0.3.6: GestaltX access layer fetched into the build + fsgetpath fallback
+# v0.3.7: wallpaper apply triggers a respring; Clear Collections button
 
 jobs:
   build:
@@ -36,7 +36,6 @@ jobs:
           for i in 1 2 3 4; do
             curl -fsSL --max-time 60 "$BATTLIC" -o app/THIRD_PARTY_BATTLAB_LICENSE.txt && break || sleep 5
           done
-          # Traditional Chinese devices otherwise get Traditional strings; mirror Simplified.
           if [ -f app/Sources/Resources/zh-Hans.lproj/Localizable.strings ]; then
             cp app/Sources/Resources/zh-Hans.lproj/Localizable.strings \
                app/Sources/Resources/zh-Hant.lproj/Localizable.strings
@@ -311,6 +310,58 @@ jobs:
           PY
           grep -q "NSExtensionActivationSupportsFileWithMaxCount" Sources/ShareExtension/Info.plist || { echo "extension plist not aligned"; exit 1; }
 
+      - name: Patch wallpaper refresh
+        working-directory: app
+        run: |
+          python3 - <<'PY'
+          path = 'Sources/App/PersonalizeTools.swift'
+          src = open(path, encoding='utf-8').read()
+
+          needle = '    var selectedCount: Int { packages.filter('
+          assert src.count(needle) == 1, 'selectedCount anchor not unique'
+          i = src.index(needle)
+          src = src[:i] + '    @Published var didApply = false\n\n' + src[i:]
+
+          tail = '如果没有出现，点「重置壁纸合集」后再重新应用。"'
+          assert src.count(tail) == 1, 'message tail not unique'
+          src = src.replace(tail, '如果没有出现，点「重建壁纸合集」后再应用，或手动重启手机。"', 1)
+
+          marker = '                    self.message = "已写入 '
+          assert src.count(marker) == 1, 'apply message not unique'
+          k = src.index('\n', src.index(marker))
+          src = src[:k + 1] + '                    self.didApply = true\n' + src[k + 1:]
+
+          state = '    @StateObject private var model = LockWallpaperModel()\n    @State private var showImporter = false'
+          assert src.count(state) == 1, 'wallpaper view state not unique'
+          src = src.replace(state, state + '\n    @EnvironmentObject private var app: AppModel', 1)
+
+          appear = '        .navigationTitle("自定义锁屏壁纸")\n        .navigationBarTitleDisplayMode(.inline)\n        .onAppear { model.locate() }'
+          assert src.count(appear) == 1, 'onAppear anchor not unique'
+          hook = ('\n        .onChange(of: model.didApply) { applied in\n'
+                  '            if applied {\n'
+                  '                model.didApply = false\n'
+                  '                app.respring()\n'
+                  '            }\n'
+                  '        }')
+          src = src.replace(appear, appear + hook, 1)
+
+          disabled = '                .disabled(model.busy || model.containerPath.isEmpty || model.selectedCount == 0)'
+          assert src.count(disabled) == 1, 'apply disabled anchor not unique'
+          button = ('\n\n                Button {\n'
+                    '                    _ = PosterCollections.rebuild()\n'
+                    '                    app.respring()\n'
+                    '                } label: {\n'
+                    '                    Label("重建壁纸合集", systemImage: "arrow.clockwise")\n'
+                    '                }\n'
+                    '                .disabled(model.busy || model.containerPath.isEmpty)')
+          src = src.replace(disabled, disabled + button, 1)
+
+          open(path, 'w', encoding='utf-8').write(src)
+          print('patched wallpaper refresh')
+          PY
+          grep -q "PosterCollections.rebuild" Sources/App/PersonalizeTools.swift || { echo "wallpaper refresh patch did not apply"; exit 1; }
+          grep -q "app.respring()" Sources/App/PersonalizeTools.swift || { echo "respring hook missing"; exit 1; }
+
       - name: Regenerate Xcode project
         working-directory: app
         run: |
@@ -336,10 +387,6 @@ jobs:
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
           cp -R "$RUNNER_TEMP/build/Facet.app" "$RUNNER_TEMP/ipa/Payload/"
 
-          # Same signing flow as huami1314/GestaltX: sign nested code from the
-          # inside out, then the extension, then the app, using the entitlements
-          # files kept in the repository. An unsigned IPA has no App Group, and
-          # re-signing tools only keep the groups they can read from the bundle.
           APP="$RUNNER_TEMP/ipa/Payload/Facet.app"
           while IFS= read -r -d '' item; do
             codesign -f -s - "$item"
@@ -347,7 +394,6 @@ jobs:
           codesign -f -s - --entitlements ShareExtension.entitlements "$APP/PlugIns/FacetShare.appex"
           codesign -f -s - --entitlements Facet.entitlements "$APP"
 
-          # Check the embedded signature, not just the source files.
           python3 - "$APP/PlugIns/FacetShare.appex" "$APP" <<'VERIFY'
           import plistlib, subprocess, sys
           common = None
@@ -383,11 +429,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v0.3.6-b${{ github.run_number }}" \
+          gh release create "v0.3.7-b${{ github.run_number }}" \
             "$RUNNER_TEMP/iPhoneTheme.ipa" \
             --repo "$GITHUB_REPOSITORY" \
             --title "iPhone主题 未签名IPA" \
-            --notes "v0.3.6: 壁纸与拨号键盘改用 GestaltX 的容器定位实现；锁屏签名文字已可用"
+            --notes "v0.3.7: 应用壁纸后自动 respring；新增「重建壁纸合集」"
 
       - name: Publish failure logs
         if: failure()
