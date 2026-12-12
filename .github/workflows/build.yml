@@ -8,7 +8,7 @@ on:
 permissions:
   contents: write
 
-# v0.4.0: wallpaper settings page + Erosion completion flow
+# v0.4.0: wallpaper write + refresh replicates Erosion exactly
 
 jobs:
   build:
@@ -369,16 +369,10 @@ jobs:
                     '                .disabled(model.busy || model.containerPath.isEmpty)')
           src = src.replace(disabled, disabled + button, 1)
 
-          call = '        return copied\n'
-          assert src.count(call) == 1, 'apply return anchor not unique'
-          src = src.replace(call, '        PosterBoardFix.finish(packages: packages, container: container, store: store)\n' + call, 1)
-
           open(path, 'w', encoding='utf-8').write(src)
           print('patched wallpaper refresh')
           PY
           grep -q "PosterCollections.rebuild" Sources/App/PersonalizeTools.swift || { echo "wallpaper refresh patch did not apply"; exit 1; }
-          grep -q "app.respring()" Sources/App/PersonalizeTools.swift || { echo "respring hook missing"; exit 1; }
-          grep -q "PosterBoardFix.finish" Sources/App/PersonalizeTools.swift || { echo "mirror hook missing"; exit 1; }
           grep -q "PosterBoardLauncher.open" Sources/App/PersonalizeTools.swift || { echo "posterboard hook missing"; exit 1; }
           grep -q "PosterSettingsView()" Sources/App/PersonalizeTools.swift || { echo "settings link missing"; exit 1; }
 
@@ -453,7 +447,7 @@ jobs:
             "$RUNNER_TEMP/iPhoneTheme.ipa" \
             --repo "$GITHUB_REPOSITORY" \
             --title "iPhone主题 未签名IPA" \
-            --notes "v0.4.0: 壁纸设置页（三项重置）+ 应用后打开 PosterBoard"
+            --notes "v0.4.0: 壁纸写入与 PosterBoard 刷新完全照 Erosion 实现"
 
       - name: Publish failure logs
         if: failure()
