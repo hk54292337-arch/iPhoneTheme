@@ -8,7 +8,7 @@ on:
 permissions:
   contents: write
 
-# v0.2.2: battery check + one-page rename/icon flow
+# v0.2.3: signature-derived App Group, simplified Chinese everywhere
 
 jobs:
   build:
@@ -36,6 +36,11 @@ jobs:
           for i in 1 2 3 4; do
             curl -fsSL --max-time 60 "$BATTLIC" -o app/THIRD_PARTY_BATTLAB_LICENSE.txt && break || sleep 5
           done
+          # Traditional Chinese devices otherwise get Traditional strings; mirror Simplified.
+          if [ -f app/Sources/Resources/zh-Hans.lproj/Localizable.strings ]; then
+            cp app/Sources/Resources/zh-Hans.lproj/Localizable.strings \
+               app/Sources/Resources/zh-Hant.lproj/Localizable.strings
+          fi
           if curl -fsSL --max-time 90 "$ICON" -o app/Sources/Assets.xcassets/AppIcon.appiconset/AppIcon.png; then
             echo "icon replaced"
           else
@@ -81,11 +86,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v0.2.2-b${{ github.run_number }}" \
+          gh release create "v0.2.3-b${{ github.run_number }}" \
             "$RUNNER_TEMP/iPhoneTheme.ipa" \
             --repo "$GITHUB_REPOSITORY" \
             --title "iPhone主题 未签名IPA" \
-            --notes "v0.2.2: 电池体检 + 改名换图标一页完成"
+            --notes "v0.2.3: 签名权限自适应 + 全简体"
 
       - name: Publish diagnostics on failure
         if: failure()
