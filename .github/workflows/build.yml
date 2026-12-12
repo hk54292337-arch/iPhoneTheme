@@ -8,7 +8,7 @@ on:
 permissions:
   contents: write
 
-# v0.2.1: battery check page (BattLab parser fetched verbatim, GPL-3.0)
+# v0.2.1 build 2: fix parser sanity check, safe diagnostics glob
 
 jobs:
   build:
@@ -31,8 +31,8 @@ jobs:
           for i in 1 2 3 4; do
             curl -fsSL --max-time 60 "$BATT" -o app/Sources/Core/PowerlogReader.swift && break || sleep 5
           done
-          test -s app/Sources/Core/PowerlogReader.swift
-          grep -q "enum PowerlogReader" app/Sources/Core/PowerlogReader.swift
+          test -s app/Sources/Core/PowerlogReader.swift || { echo "parser download failed"; exit 1; }
+          grep -q "class PowerlogReader" app/Sources/Core/PowerlogReader.swift || { echo "parser content unexpected"; exit 1; }
           for i in 1 2 3 4; do
             curl -fsSL --max-time 60 "$BATTLIC" -o app/THIRD_PARTY_BATTLAB_LICENSE.txt && break || sleep 5
           done
@@ -94,6 +94,8 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/diag" || exit 0
           for f in *.log; do [ -f "$f" ] && tail -c 300000 "$f" > "short-$f"; done
-          gh release create "diag-b${{ github.run_number }}" short-*.log steps.txt \
+          ARGS="steps.txt"
+          for f in short-*.log; do [ -f "$f" ] && ARGS="$ARGS $f"; done
+          gh release create "diag-b${{ github.run_number }}" $ARGS \
             --repo "$GITHUB_REPOSITORY" \
             --title "build diagnostics" --notes "logs from failed run" || true
