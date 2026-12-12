@@ -8,7 +8,7 @@ on:
 permissions:
   contents: write
 
-# v0.2.0 retry: surface compiler errors in the run summary
+# v0.2.0 retry 2: publish full logs on failure
 
 jobs:
   build:
@@ -22,6 +22,7 @@ jobs:
 
       - name: Fetch sources
         run: |
+          mkdir -p "$RUNNER_TEMP/diag"
           git clone --depth 1 "$SRC" app
           if curl -fsSL --max-time 90 "$ICON" -o app/Sources/Assets.xcassets/AppIcon.appiconset/AppIcon.png; then
             echo "icon replaced"
@@ -32,8 +33,9 @@ jobs:
       - name: Regenerate Xcode project
         working-directory: app
         run: |
-          brew install xcodegen
-          xcodegen generate
+          set -o pipefail
+          brew install xcodegen 2>&1 | tee "$RUNNER_TEMP/diag/brew.log"
+          xcodegen generate 2>&1 | tee "$RUNNER_TEMP/diag/xcodegen.log"
 
       - name: Select Xcode
         uses: maxim-lobanov/setup-xcode@v1
@@ -44,18 +46,10 @@ jobs:
         working-directory: app
         run: |
           set -o pipefail
-          if ! xcodebuild -project Facet.xcodeproj -scheme Facet \
+          xcodebuild -project Facet.xcodeproj -scheme Facet \
             -configuration Release -sdk iphoneos ARCHS=arm64 \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
-            CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/build" build > "$RUNNER_TEMP/xcodebuild.log" 2>&1; then
-            echo '## Build errors' >> "$GITHUB_STEP_SUMMARY"
-            echo '```' >> "$GITHUB_STEP_SUMMARY"
-            grep -E "error:|warning: .*deprecat" "$RUNNER_TEMP/xcodebuild.log" | head -40 >> "$GITHUB_STEP_SUMMARY" || true
-            tail -n 60 "$RUNNER_TEMP/xcodebuild.log" >> "$GITHUB_STEP_SUMMARY" || true
-            echo '```' >> "$GITHUB_STEP_SUMMARY"
-            tail -n 80 "$RUNNER_TEMP/xcodebuild.log"
-            exit 1
-          fi
+            CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/build" build 2>&1 | tee "$RUNNER_TEMP/diag/xcodebuild.log"
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
           cp -R "$RUNNER_TEMP/build/Facet.app" "$RUNNER_TEMP/ipa/Payload/"
           (cd "$RUNNER_TEMP/ipa" && zip -qr "$RUNNER_TEMP/iPhoneTheme.ipa" Payload)
@@ -77,3 +71,13 @@ jobs:
             "$RUNNER_TEMP/iPhoneTheme.ipa" \
             --title "iPhone主题 未签名IPA" \
             --notes "unsigned ipa: lock screen wallpapers, keypad themes, lock screen footnote"
+
+      - name: Publish diagnostics on failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/diag"
+          for f in *.log; do tail -c 200000 "$f" > "short-$f"; done
+          gh release create "diag-b${{ github.run_number }}" short-*.log \
+            --title "build diagnostics" --notes "logs from failed run" || true
