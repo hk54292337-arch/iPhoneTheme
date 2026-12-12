@@ -8,7 +8,7 @@ on:
 permissions:
   contents: write
 
-# v0.3.2: signing-state report, unfiltered query, logs always reachable
+# v0.3.3: signing-state report without macOS-only Security APIs
 
 jobs:
   build:
@@ -120,36 +120,48 @@ jobs:
           snippet = r"""
               static func signingReport() -> String {
                   var lines: [String] = ["[sign] bundle=" + (Bundle.main.bundleIdentifier ?? "?")]
-                  let app = entDict(Bundle.main.bundleURL)
-                  let ag = (app?["com.apple.security.application-groups"] as? [String]) ?? []
-                  lines.append("[sign] app.appid=" + ((app?["application-identifier"] as? String) ?? "-")
-                               + " groups=" + String(ag.count) + " [" + ag.joined(separator: ",") + "]")
-                  var eg: [String] = []
+                  let ag = signedGroups
+                  lines.append("[sign] signed=" + String(ag.count) + " [" + ag.joined(separator: ",") + "]")
+                  let pg = profileGroups(Bundle.main.bundleURL)
+                  lines.append("[sign] profile=" + String(pg.count) + " [" + pg.joined(separator: ",") + "]")
                   var n = 0
                   if let dir = Bundle.main.builtInPlugInsURL,
                      let items = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) {
                       for it in items where it.pathExtension == "appex" {
                           n += 1
-                          let e = entDict(it)
-                          let g = (e?["com.apple.security.application-groups"] as? [String]) ?? []
+                          let g = profileGroups(it)
+                          let prov = FileManager.default.fileExists(atPath: it.path + "/embedded.mobileprovision")
                           lines.append("[sign] ext " + it.lastPathComponent
-                                       + " appid=" + ((e?["application-identifier"] as? String) ?? "-")
+                                       + " provision=" + (prov ? "yes" : "no")
                                        + " groups=" + String(g.count) + " [" + g.joined(separator: ",") + "]")
-                          if !g.isEmpty { eg = g }
                       }
                   }
                   if n == 0 { lines.append("[sign] ext none") }
-                  lines.append("[sign] match=" + (Set(ag) == Set(eg) && !eg.isEmpty ? "yes" : "no"))
+                  lines.append("[sign] siri=" + (hasEntitlement("com.apple.developer.siri") ? "yes" : "no"))
                   return lines.joined(separator: "\n")
               }
 
-              static func entDict(_ url: URL) -> [String: Any]? {
-                  var code: SecStaticCode?
-                  guard SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess, let sc = code else { return nil }
-                  var info: CFDictionary?
-                  guard SecCodeCopySigningInformation(sc, SecCSFlags(rawValue: 2), &info) == errSecSuccess,
-                        let d = info as? [String: Any] else { return nil }
-                  return d["entitlements-dict"] as? [String: Any]
+              static func hasEntitlement(_ key: String) -> Bool {
+                  guard let task = SecTaskCreateFromSelf(nil),
+                        let value = SecTaskCopyValueForEntitlement(task, key as CFString, nil) else { return false }
+                  if let number = value as? NSNumber { return number.boolValue }
+                  return true
+              }
+
+              /// Groups the resigning provisioning profile grants, read from the
+              /// embedded profile so it can be compared with the runtime signature.
+              static func profileGroups(_ bundleURL: URL) -> [String] {
+                  let url = bundleURL.appendingPathComponent("embedded.mobileprovision")
+                  guard let data = try? Data(contentsOf: url),
+                        let start = data.range(of: Data("<?xml".utf8)),
+                        let end = data.range(of: Data("</plist>".utf8)),
+                        start.lowerBound < end.upperBound else { return [] }
+                  let plistData = data.subdata(in: start.lowerBound..<end.upperBound)
+                  guard let object = try? PropertyListSerialization.propertyList(from: plistData, options: [], format: nil),
+                        let dict = object as? [String: Any],
+                        let ent = dict["Entitlements"] as? [String: Any],
+                        let groups = ent["com.apple.security.application-groups"] as? [String] else { return [] }
+                  return groups
               }
 
           """.replace("\n          ", "\n")
@@ -209,11 +221,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v0.3.2-b${{ github.run_number }}" \
+          gh release create "v0.3.3-b${{ github.run_number }}" \
             "$RUNNER_TEMP/iPhoneTheme.ipa" \
             --repo "$GITHUB_REPOSITORY" \
             --title "iPhone主题 未签名IPA" \
-            --notes "v0.3.2: 签名状态打印 + 构建错误可见"
+            --notes "v0.3.3: 运行时签名组 + 描述文件组 + 定位失败原因"
 
       - name: Publish failure logs
         if: failure()
