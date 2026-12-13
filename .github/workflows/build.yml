@@ -156,7 +156,21 @@ jobs:
 
           log_row = '                            title: L("Session Log"),\n                            detail: L("What each operation did"))\n                }\n            }\n'
           assert src.count(log_row) == 1, 'log row'
-          src = src.replace(log_row, '                            title: L("Session Log"),\n                            detail: L("What each operation did"))\n                }\n                NavigationLink {\n                    BackupsView()\n                } label: {\n                    ToolRow(icon: "clock.arrow.circlepath", tint: .gray,\n                            title: L("Backups"),\n                            detail: L("Restore system preferences"))\n                }\n                Button {\n                    NotificationCenter.default.post(name: .facetShowTip, object: nil)\n                } label: {\n                    ToolRow(icon: "cup.and.saucer.fill", tint: .orange,\n                            title: "\u6253\u8d4f\u4f5c\u8005",\n                            detail: "\u8bf7\u4f5c\u8005\u559d\u53e3\u6c34\uff0c\u611f\u8c22\u652f\u6301")\n                }\n            }\n', 1)
+          src = src.replace(log_row, '                            title: L("Session Log"),\n                            detail: L("What each operation did"))\n                }\n                NavigationLink {\n                    BackupsView()\n                } label: {\n                    ToolRow(icon: "clock.arrow.circlepath", tint: .gray,\n                            title: L("Backups"),\n                            detail: L("Restore system preferences"))\n                }\n            }\n', 1)
+          top_anchor = '        List {\n            Section(L("Wallet")) {\n'
+          assert src.count(top_anchor) == 1, 'tools list head'
+          top_block = ('        List {\n'
+                       '            Section {\n'
+                       '                Button {\n'
+                       '                    NotificationCenter.default.post(name: .facetShowTip, object: nil)\n'
+                       '                } label: {\n'
+                       '                    ToolRow(icon: "cup.and.saucer.fill", tint: .orange,\n'
+                       '                            title: "\u6253\u8d4f\u4f5c\u8005",\n'
+                       '                            detail: "\u8bf7\u4f5c\u8005\u559d\u53e3\u6c34\uff0c\u611f\u8c22\u652f\u6301")\n'
+                       '                }\n'
+                       '            }\n'
+                       '            Section(L("Wallet")) {\n')
+          src = src.replace(top_anchor, top_block, 1)
           open(path, 'w', encoding='utf-8').write(src)
           assert src.count('{') == src.count('}'), 'unbalanced braces'
           print('merged ToolsView rows=' + str(src.count('NavigationLink {')))
