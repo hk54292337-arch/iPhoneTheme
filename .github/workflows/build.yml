@@ -8,8 +8,6 @@ on:
 permissions:
   contents: write
 
-# v0.4.2: store version that holds the provider
-
 jobs:
   build:
     runs-on: macos-15
@@ -43,7 +41,7 @@ jobs:
           if curl -fsSL --max-time 90 "$ICON" -o app/Sources/Assets.xcassets/AppIcon.appiconset/AppIcon.png; then
             echo "icon replaced"
           else
-            echo "icon download failed, keep upstream icon"
+            echo "icon download failed"
           fi
 
       - name: Fetch GestaltX access layer
@@ -94,8 +92,6 @@ jobs:
               '                let directory = container + "/Library/ConfigurationProfiles"')
           assert src.count(anchor) == 1, 'footnote anchor not unique'
           patch = (
-              '                // Same layout GestaltX uses: the shared device configuration\n'
-              '                // lives in the configurationprofiles system group container.\n'
               '                let directory = "/private/var/containers/Shared/SystemGroup/systemgroup.com.apple.configurationprofiles/Library/ConfigurationProfiles"')
           open(path, 'w', encoding='utf-8').write(src.replace(anchor, patch, 1))
           print('patched footnote path')
@@ -424,6 +420,31 @@ jobs:
           PY
           grep -q "candidates.first(where" Sources/App/PersonalizeTools.swift || { echo "version patch did not apply"; exit 1; }
 
+      - name: Patch build stamp
+        working-directory: app
+        run: |
+          python3 - <<'PY'
+          import re
+          path = 'project.yml'
+          src = open(path, encoding='utf-8').read()
+          src, n = re.subn(r'MARKETING_VERSION: "?[0-9.]+"?', 'MARKETING_VERSION: "0.4.3"', src)
+          assert n >= 1, 'MARKETING_VERSION not found'
+          open(path, 'w', encoding='utf-8').write(src)
+
+          path = 'Sources/Core/CrossContainer.swift'
+          src = open(path, encoding='utf-8').read()
+          anchor = '        lines.append("[diag] signedGroups='
+          assert src.count(anchor) == 1, 'diag anchor not unique'
+          stamp = ('        let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"\n'
+                   '        let buildNo = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"\n'
+                   '        lines.append("[build] " + short + " (" + buildNo + ") group=" + appGroup)\n')
+          src = src.replace(anchor, stamp + anchor, 1)
+          open(path, 'w', encoding='utf-8').write(src)
+          print('patched build stamp')
+          PY
+          grep -q 'MARKETING_VERSION: "0.4.3"' project.yml || { echo "version not bumped"; exit 1; }
+          grep -q '\[build\]' Sources/Core/CrossContainer.swift || { echo "stamp missing"; exit 1; }
+
       - name: Regenerate Xcode project
         working-directory: app
         run: |
@@ -491,11 +512,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v0.4.2-b${{ github.run_number }}" \
+          gh release create "v0.4.3-b${{ github.run_number }}" \
             "$RUNNER_TEMP/iPhoneTheme.ipa" \
             --repo "$GITHUB_REPOSITORY" \
             --title "iPhone主题 未签名IPA" \
-            --notes "v0.4.2: 写入与 Erosion 相同的 store 版本目录，打开 PosterBoard 三路兜底"
+            --notes "v0.4.3: 版本号可辨识 + 打印实际使用的 App Group"
 
       - name: Publish failure logs
         if: failure()
