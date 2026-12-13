@@ -1,0 +1,49 @@
+name: Probe
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  probe:
+    runs-on: macos-15
+    timeout-minutes: 10
+    env:
+      SRC: https://github.com/hk54292337-arch/Facet.git
+      ICON: https://gggggka.bond/appicon.png
+      BATT: https://raw.githubusercontent.com/huami1314/BattLab/main/Sources/Core/PowerlogReader.swift
+      BATTLIC: https://raw.githubusercontent.com/huami1314/BattLab/main/LICENSE
+    steps:
+      - uses: actions/checkout@v4
+      - name: Probe fetch
+        run: |
+          {
+            echo "== date: $(date -u)"
+            echo "== which git: $(git --version)"
+            echo "== clone"
+            rm -rf /tmp/app
+            git clone --depth 1 "$SRC" /tmp/app 2>&1 | tail -8
+            echo "clone_rc=${PIPESTATUS[0]}"
+            ls /tmp/app 2>&1 | head -5
+            echo "== batt"
+            curl -sS -o /tmp/p.swift -w "code=%{http_code} size=%{size_download}\n" --max-time 60 "$BATT" || echo "curl_rc=$?"
+            head -c 300 /tmp/p.swift; echo
+            echo "class_count=$(grep -c 'class PowerlogReader' /tmp/p.swift || true)"
+            echo "== lic"
+            curl -sS -o /tmp/l.txt -w "code=%{http_code} size=%{size_download}\n" --max-time 60 "$BATTLIC" || echo "curl_rc=$?"
+            echo "== icon"
+            curl -sS -o /tmp/i.png -w "code=%{http_code} size=%{size_download}\n" --max-time 90 "$ICON" || echo "curl_rc=$?"
+            echo "== ip"
+            curl -s --max-time 10 https://api.ipify.org || true
+            echo
+          } > /tmp/probe.txt 2>&1
+          tail -c 20000 /tmp/probe.txt > probe.txt
+          git config user.email ci@local
+          git config user.name ci
+          git checkout -B probe-logs
+          git add probe.txt
+          git commit -m "probe ${{ github.run_number }}" || exit 0
+          git push -f origin probe-logs || echo push_failed
