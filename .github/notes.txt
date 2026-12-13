@@ -1,1 +1,1 @@
-trigger 2026-12-13 21:10 tip-bar build (free edition + reward bar)
+trigger 2026-12-13 21:40 tip bar v2
