@@ -1,0 +1,23 @@
+name: testpush
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  t:
+    if: "!contains(github.event.head_commit.message, '[auto]')"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Append marker
+        run: |
+          echo "# probe $(date -u +%s)" >> .github/workflows/build.yml
+          git config user.email ci@local
+          git config user.name ci
+          git add -A
+          git commit -m "[auto] probe workflow write"
+          git push 2>&1 | tail -5
