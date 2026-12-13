@@ -1,1 +1,1 @@
-trigger 2026-12-13 22:05 tip bar v3 (safeAreaInset)
+trigger 2026-12-13 22:30 weixin scheme
