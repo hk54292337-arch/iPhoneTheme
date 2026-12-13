@@ -1,0 +1,53 @@
+name: selfpatch
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    if: "!contains(github.event.head_commit.message, '[auto]')"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Patch build workflow for upstream 0.1.9
+        run: |
+          python3 - <<'PY'
+          p = '.github/workflows/build.yml'
+          s = open(p, encoding='utf-8').read()
+
+          def rep(old, new, tag):
+              global s
+              assert s.count(old) == 1, 'anchor missing: ' + tag
+              s = s.replace(old, new, 1)
+
+          rep('codeload.github.com/huami1314/Facet/tar.gz/bdf028c',
+              'codeload.github.com/huami1314/Facet/tar.gz/503ce5366908fa9a6de35ceca5d834ce92a5044d',
+              'upstream sha')
+
+          rep('          cd "$GITHUB_WORKSPACE/app"\n          for f in Sources/App/BackupsView.swift',
+              '          cd "$GITHUB_WORKSPACE/app"\n          mkdir -p Sources/Widgets\n          for f in Sources/App/BadgeIntents.swift Sources/Widgets/FacetWidgets.swift Sources/Widgets/WidgetBridge.h Sources/Widgets/Info.plist Sources/Widgets/FacetWidgets.entitlements Sources/App/BackupsView.swift',
+              'copy list')
+
+          rep('          done\n          grep -q "struct BadgeTool" Sources/App/BadgeTool.swift',
+              '          done\n          cp -R "$RUNNER_TEMP/ups/Sources/Widgets/Resources" Sources/Widgets/Resources\n          test -s Sources/Widgets/FacetWidgets.swift\n          grep -q "struct BadgeTool" Sources/App/BadgeTool.swift',
+              'widget resources')
+
+          rep('          codesign -f -s - --entitlements ShareExtension.entitlements "$APP/PlugIns/FacetShare.appex"',
+              '          codesign -f -s - --entitlements ShareExtension.entitlements "$APP/PlugIns/FacetShare.appex"\n          codesign -f -s - --entitlements Sources/Widgets/FacetWidgets.entitlements "$APP/PlugIns/FacetWidgets.appex"',
+              'widget signing')
+
+          open(p, 'w', encoding='utf-8').write(s)
+          print('build.yml patched')
+          PY
+          grep -n 'FacetWidgets.appex\|503ce536\|BadgeIntents.swift' .github/workflows/build.yml | head -6
+      - name: Commit patch
+        run: |
+          git config user.email ci@local
+          git config user.name ci
+          git add -A
+          git commit -m "[auto] build: upstream 0.1.9 widget support" || exit 0
+          git push
