@@ -420,6 +420,25 @@ jobs:
           PY
           grep -q "candidates.first(where" Sources/App/PersonalizeTools.swift || { echo "version patch did not apply"; exit 1; }
 
+      - name: Patch plist id type
+        working-directory: app
+        run: |
+          python3 - <<'PY'
+          path = 'Sources/App/PersonalizeTools.swift'
+          src = open(path, encoding='utf-8').read()
+          old = '        dict[key] = value\n'
+          assert src.count(old) == 1, 'plist write not unique'
+          new = ('        if let existing = dict[key] as? NSNumber, let number = Int(value) {\n'
+                 '            dict[key] = NSNumber(value: number)\n'
+                 '        } else {\n'
+                 '            dict[key] = value\n'
+                 '        }\n')
+          src = src.replace(old, new, 1)
+          open(path, 'w', encoding='utf-8').write(src)
+          print('patched plist id type')
+          PY
+          grep -q "NSNumber(value: number)" Sources/App/PersonalizeTools.swift || { echo "plist type patch did not apply"; exit 1; }
+
       - name: Patch build stamp
         working-directory: app
         run: |
@@ -427,7 +446,7 @@ jobs:
           import re
           path = 'project.yml'
           src = open(path, encoding='utf-8').read()
-          src, n = re.subn(r'MARKETING_VERSION: "?[0-9.]+"?', 'MARKETING_VERSION: "0.4.3"', src)
+          src, n = re.subn(r'MARKETING_VERSION: "?[0-9.]+"?', 'MARKETING_VERSION: "0.4.4"', src)
           assert n >= 1, 'MARKETING_VERSION not found'
           open(path, 'w', encoding='utf-8').write(src)
 
@@ -442,7 +461,7 @@ jobs:
           open(path, 'w', encoding='utf-8').write(src)
           print('patched build stamp')
           PY
-          grep -q 'MARKETING_VERSION: "0.4.3"' project.yml || { echo "version not bumped"; exit 1; }
+          grep -q 'MARKETING_VERSION: "0.4.4"' project.yml || { echo "version not bumped"; exit 1; }
           grep -q '\[build\]' Sources/Core/CrossContainer.swift || { echo "stamp missing"; exit 1; }
 
       - name: Regenerate Xcode project
@@ -512,11 +531,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v0.4.3-b${{ github.run_number }}" \
+          gh release create "v0.4.4-b${{ github.run_number }}" \
             "$RUNNER_TEMP/iPhoneTheme.ipa" \
             --repo "$GITHUB_REPOSITORY" \
             --title "iPhone主题 未签名IPA" \
-            --notes "v0.4.3: 版本号可辨识 + 打印实际使用的 App Group"
+            --notes "v0.4.4: 壁纸 ID 按原类型写回 plist"
 
       - name: Publish failure logs
         if: failure()
