@@ -1,1 +1,1 @@
-trigger 2026-12-14 00:05 no activation flash
+build trigger 2026-12-13 21:52 (facet patched)
