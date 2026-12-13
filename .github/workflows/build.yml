@@ -8,7 +8,7 @@ on:
 permissions:
   contents: write
 
-# v0.4.5: merge upstream Facet v0.1.8, hide tab bar
+# v0.4.6: merge upstream Facet v0.1.9 (widget target, app intents), hide tab bar, free edition
 
 jobs:
   build:
@@ -46,17 +46,20 @@ jobs:
             echo "icon download failed, keep upstream icon"
           fi
 
-      - name: Merge upstream v0.1.8
+      - name: Merge upstream v0.1.9
         run: |
           set -e
           cd "$RUNNER_TEMP"
-          curl -fsSL --max-time 180 "https://codeload.github.com/huami1314/Facet/tar.gz/bdf028c" -o up.tgz
+          curl -fsSL --max-time 180 "https://codeload.github.com/huami1314/Facet/tar.gz/503ce5366908fa9a6de35ceca5d834ce92a5044d" -o up.tgz
           mkdir -p ups && tar -xzf up.tgz -C ups --strip-components=1
           cd "$GITHUB_WORKSPACE/app"
-          for f in Sources/App/BackupsView.swift Sources/App/BadgeTool.swift Sources/App/CardFaceApp.swift Sources/App/SpringBoardTool.swift Sources/App/ToolsView.swift Sources/Core/BadgeStore.swift Sources/Core/PlistStore.swift Sources/Core/SpringBoard.swift Sources/Resources/en.lproj/Localizable.strings Sources/Resources/zh-Hans.lproj/Localizable.strings Sources/Resources/zh-Hant.lproj/Localizable.strings; do
+          mkdir -p Sources/Widgets
+          for f in Sources/App/BadgeIntents.swift Sources/Widgets/FacetWidgets.swift Sources/Widgets/WidgetBridge.h Sources/Widgets/Info.plist Sources/Widgets/FacetWidgets.entitlements Sources/App/BackupsView.swift Sources/App/BadgeTool.swift Sources/App/CardFaceApp.swift Sources/App/SpringBoardTool.swift Sources/App/ToolsView.swift Sources/Core/BadgeStore.swift Sources/Core/PlistStore.swift Sources/Core/SpringBoard.swift Sources/Resources/en.lproj/Localizable.strings Sources/Resources/zh-Hans.lproj/Localizable.strings Sources/Resources/zh-Hant.lproj/Localizable.strings; do
             test -s "$RUNNER_TEMP/ups/$f"
             cp "$RUNNER_TEMP/ups/$f" "$f"
           done
+          cp -R "$RUNNER_TEMP/ups/Sources/Widgets/Resources" Sources/Widgets/Resources
+          test -s Sources/Widgets/FacetWidgets.swift
           grep -q "struct BadgeTool" Sources/App/BadgeTool.swift
           grep -q "AppleICUTimeFormatStrings" Sources/Core/SpringBoard.swift
           grep -q "case camera" Sources/Core/PlistStore.swift
@@ -130,7 +133,9 @@ jobs:
                  '                    }\n'
                  '                }\n'
                  '\n'
-                 '                Button("\u8d2d\u5361\u70b9\u6211") { license.openShop() }\n'
+                 '                if !license.isFreeEdition {\n'
+                 '                    Button("\u8d2d\u5361\u70b9\u6211") { license.openShop() }\n'
+                 '                }\n'
                  '            }\n'
                  '        }\n'
                  '        .navigationTitle(Brand.name)\n'
@@ -151,7 +156,7 @@ jobs:
 
           log_row = '                            title: L("Session Log"),\n                            detail: L("What each operation did"))\n                }\n            }\n'
           assert src.count(log_row) == 1, 'log row'
-          src = src.replace(log_row, '                            title: L("Session Log"),\n                            detail: L("What each operation did"))\n                }\n                NavigationLink {\n                    BackupsView()\n                } label: {\n                    ToolRow(icon: "clock.arrow.circlepath", tint: .gray,\n                            title: L("Backups"),\n                            detail: L("Restore system preferences"))\n                }\n            }\n', 1)
+          src = src.replace(log_row, '                            title: L("Session Log"),\n                            detail: L("What each operation did"))\n                }\n                NavigationLink {\n                    BackupsView()\n                } label: {\n                    ToolRow(icon: "clock.arrow.circlepath", tint: .gray,\n                            title: L("Backups"),\n                            detail: L("Restore system preferences"))\n                }\n                Button {\n                    NotificationCenter.default.post(name: .facetShowTip, object: nil)\n                } label: {\n                    ToolRow(icon: "cup.and.saucer.fill", tint: .orange,\n                            title: "\u6253\u8d4f\u4f5c\u8005",\n                            detail: "\u8bf7\u4f5c\u8005\u559d\u53e3\u6c34\uff0c\u611f\u8c22\u652f\u6301")\n                }\n            }\n', 1)
           open(path, 'w', encoding='utf-8').write(src)
           assert src.count('{') == src.count('}'), 'unbalanced braces'
           print('merged ToolsView rows=' + str(src.count('NavigationLink {')))
@@ -386,11 +391,11 @@ jobs:
           new_locate = """
                   if let gx = GXCustomizationAccess.resolveDataContainer(for: identifier), !gx.isEmpty {
                       if grant(gx) { return gx }
-                      lastDiagnostic = "GestaltX 定位到 " + gx + "，但授权失败（" + String(lastGrantCode) + "）"
+                      lastDiagnostic = "GestaltX \u5b9a\u4f4d\u5230 " + gx + "\uff0c\u4f46\u6388\u6743\u5931\u8d25\uff08" + String(lastGrantCode) + "\uff09"
                   }
                   if let path = ContainerScan.dataContainer(of: identifier) {
                       if grant(path) { return path }
-                      lastDiagnostic = "容器扫描定位到 " + path + "，但授权失败（" + String(lastGrantCode) + "）"
+                      lastDiagnostic = "\u5bb9\u5668\u626b\u63cf\u5b9a\u4f4d\u5230 " + path + "\uff0c\u4f46\u6388\u6743\u5931\u8d25\uff08" + String(lastGrantCode) + "\uff09"
                   }
                   if lastDiagnostic.isEmpty {
           """
@@ -433,11 +438,11 @@ jobs:
           i = src.index(needle)
           src = src[:i] + '    @Published var didApply = false\n\n' + src[i:]
 
-          tail = '如果没有出现，点「重置壁纸合集」后再重新应用。"'
+          tail = '\u5982\u679c\u6ca1\u6709\u51fa\u73b0\uff0c\u70b9\u300c\u91cd\u7f6e\u58c1\u7eb8\u5408\u96c6\u300d\u540e\u518d\u91cd\u65b0\u5e94\u7528\u3002"'
           assert src.count(tail) == 1, 'message tail not unique'
-          src = src.replace(tail, '随后 PosterBoard 会自动打开，请到后台把它上滑关闭。"', 1)
+          src = src.replace(tail, '\u968f\u540e PosterBoard \u4f1a\u81ea\u52a8\u6253\u5f00\uff0c\u8bf7\u5230\u540e\u53f0\u628a\u5b83\u4e0a\u6ed1\u5173\u95ed\u3002"', 1)
 
-          marker = '                    self.message = "已写入 '
+          marker = '                    self.message = "\u5df2\u5199\u5165 '
           assert src.count(marker) == 1, 'apply message not unique'
           k = src.index('\n', src.index(marker))
           src = src[:k + 1] + '                    self.didApply = true\n' + src[k + 1:]
@@ -446,7 +451,7 @@ jobs:
           assert src.count(state) == 1, 'wallpaper view state not unique'
           src = src.replace(state, state + '\n    @EnvironmentObject private var app: AppModel', 1)
 
-          appear = '        .navigationTitle("自定义锁屏壁纸")\n        .navigationBarTitleDisplayMode(.inline)\n        .onAppear { model.locate() }'
+          appear = '        .navigationTitle("\u81ea\u5b9a\u4e49\u9501\u5c4f\u58c1\u7eb8")\n        .navigationBarTitleDisplayMode(.inline)\n        .onAppear { model.locate() }'
           assert src.count(appear) == 1, 'onAppear anchor not unique'
           hook = ('\n        .onChange(of: model.didApply) { applied in\n'
                   '            if applied {\n'
@@ -470,11 +475,11 @@ jobs:
                      '            }')
           src = src.replace(wipe, guarded, 1)
 
-          stale = 'Text("应用后需要重启手机才会生效。「重置壁纸合集」会清掉锁屏壁纸选择器里的第三方壁纸，恢复系统默认。")'
+          stale = 'Text("\u5e94\u7528\u540e\u9700\u8981\u91cd\u542f\u624b\u673a\u624d\u4f1a\u751f\u6548\u3002\u300c\u91cd\u7f6e\u58c1\u7eb8\u5408\u96c6\u300d\u4f1a\u6e05\u6389\u9501\u5c4f\u58c1\u7eb8\u9009\u62e9\u5668\u91cc\u7684\u7b2c\u4e09\u65b9\u58c1\u7eb8\uff0c\u6062\u590d\u7cfb\u7edf\u9ed8\u8ba4\u3002")'
           assert src.count(stale) == 1, 'footer text not unique'
-          src = src.replace(stale, 'Text("应用后 PosterBoard 会自动打开，请到后台把它上滑关闭。删除只清本 App 写过的壁纸，系统壁纸不会受影响。")', 1)
+          src = src.replace(stale, 'Text("\u5e94\u7528\u540e PosterBoard \u4f1a\u81ea\u52a8\u6253\u5f00\uff0c\u8bf7\u5230\u540e\u53f0\u628a\u5b83\u4e0a\u6ed1\u5173\u95ed\u3002\u5220\u9664\u53ea\u6e05\u672c App \u5199\u8fc7\u7684\u58c1\u7eb8\uff0c\u7cfb\u7edf\u58c1\u7eb8\u4e0d\u4f1a\u53d7\u5f71\u54cd\u3002")', 1)
 
-          toolbarAnchor = '        .navigationTitle("自定义锁屏壁纸")\n        .navigationBarTitleDisplayMode(.inline)'
+          toolbarAnchor = '        .navigationTitle("\u81ea\u5b9a\u4e49\u9501\u5c4f\u58c1\u7eb8")\n        .navigationBarTitleDisplayMode(.inline)'
           assert src.count(toolbarAnchor) == 1, 'toolbar anchor not unique'
           toolbar = ('\n        .toolbar {\n'
                      '            ToolbarItem(placement: .topBarTrailing) {\n'
@@ -493,7 +498,7 @@ jobs:
                     '                    _ = PosterCollections.rebuild()\n'
                     '                    PosterBoardLauncher.open()\n'
                     '                } label: {\n'
-                    '                    Label("重建壁纸合集", systemImage: "arrow.clockwise")\n'
+                    '                    Label("\u91cd\u5efa\u58c1\u7eb8\u5408\u96c6", systemImage: "arrow.clockwise")\n'
                     '                }\n'
                     '                .disabled(model.busy || model.containerPath.isEmpty)')
           src = src.replace(disabled, disabled + button, 1)
@@ -579,7 +584,7 @@ jobs:
           import re
           path = 'project.yml'
           src = open(path, encoding='utf-8').read()
-          src, n = re.subn(r'MARKETING_VERSION: "?[0-9.]+\"?', 'MARKETING_VERSION: "0.4.5"', src)
+          src, n = re.subn(r'MARKETING_VERSION: "?[0-9.]+\"?', 'MARKETING_VERSION: "0.4.6"', src)
           assert n >= 1, 'MARKETING_VERSION not found'
           open(path, 'w', encoding='utf-8').write(src)
 
@@ -594,7 +599,7 @@ jobs:
           open(path, 'w', encoding='utf-8').write(src)
           print('patched build stamp')
           PY
-          grep -q 'MARKETING_VERSION: "0.4.5"' project.yml || { echo "version not bumped"; exit 1; }
+          grep -q 'MARKETING_VERSION: "0.4.6"' project.yml || { echo "version not bumped"; exit 1; }
           grep -q '\[build\]' Sources/Core/CrossContainer.swift || { echo "stamp missing"; exit 1; }
 
       - name: Regenerate Xcode project
@@ -627,6 +632,9 @@ jobs:
             codesign -f -s - "$item"
           done < <(find "$APP" -depth \( -name '*.framework' -o -name '*.dylib' \) -print0)
           codesign -f -s - --entitlements ShareExtension.entitlements "$APP/PlugIns/FacetShare.appex"
+          if [ -d "$APP/PlugIns/FacetWidgets.appex" ]; then
+            codesign -f -s - --entitlements Sources/Widgets/FacetWidgets.entitlements "$APP/PlugIns/FacetWidgets.appex"
+          fi
           codesign -f -s - --entitlements Facet.entitlements "$APP"
 
           python3 - "$APP/PlugIns/FacetShare.appex" "$APP" <<'VERIFY'
@@ -664,11 +672,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v0.4.5-b${{ github.run_number }}" \
+          gh release create "v0.4.6-b${{ github.run_number }}" \
             "$RUNNER_TEMP/iPhoneTheme.ipa" \
             --repo "$GITHUB_REPOSITORY" \
             --title "iPhone主题 未签名IPA" \
-            --notes "v0.4.5: 合并上游 v0.1.8（红点角标 / 相机 / 时间秒数）+ 隐藏底部标签栏"
+            --notes "v0.4.6: 合并上游 v0.1.9（控制中心小组件 / 快捷指令 / 日期与时间）+ 免卡密 + 打赏入口"
 
       - name: Publish failure logs
         if: failure()
