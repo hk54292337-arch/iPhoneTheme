@@ -1,1 +1,1 @@
-build trigger: one-hour free trial (TrialGate + RootView)
+build trigger: free edition (no licence gate)
