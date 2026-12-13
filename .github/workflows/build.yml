@@ -8,7 +8,7 @@ on:
 permissions:
   contents: write
 
-# v0.4.5: merge upstream Facet v0.1.8 on top of the wallpaper fixes
+# v0.4.5: merge upstream Facet v0.1.8, hide tab bar
 
 jobs:
   build:
@@ -149,6 +149,9 @@ jobs:
                  'struct ToolRow: View {')
           src = src.replace(tail, lic, 1)
 
+          log_row = '                            title: L("Session Log"),\n                            detail: L("What each operation did"))\n                }\n            }\n'
+          assert src.count(log_row) == 1, 'log row'
+          src = src.replace(log_row, '                            title: L("Session Log"),\n                            detail: L("What each operation did"))\n                }\n                NavigationLink {\n                    BackupsView()\n                } label: {\n                    ToolRow(icon: "clock.arrow.circlepath", tint: .gray,\n                            title: L("Backups"),\n                            detail: L("Restore system preferences"))\n                }\n            }\n', 1)
           open(path, 'w', encoding='utf-8').write(src)
           assert src.count('{') == src.count('}'), 'unbalanced braces'
           print('merged ToolsView rows=' + str(src.count('NavigationLink {')))
@@ -553,6 +556,22 @@ jobs:
           PY
           grep -q "NSNumber(value: number)" Sources/App/PersonalizeTools.swift || { echo "plist type patch did not apply"; exit 1; }
 
+      - name: Patch hide tab bar
+        working-directory: app
+        run: |
+          python3 - <<'PY'
+          path = 'Sources/App/RootView.swift'
+          src = open(path, encoding='utf-8').read()
+          a = '            NavigationStack { ToolsView() }\n                .tabItem { Label(L("Tools"), systemImage: "square.grid.2x2") }\n                .tag(0)\n'
+          b = '            NavigationStack { BackupsView() }\n                .tabItem { Label(L("Backups"), systemImage: "clock.arrow.circlepath") }\n                .tag(1)\n'
+          assert src.count(a) == 1 and src.count(b) == 1, 'tab stack not found'
+          hide = '                .toolbar(.hidden, for: .tabBar)\n'
+          src = src.replace(a, a + hide, 1).replace(b, b + hide, 1)
+          open(path, 'w', encoding='utf-8').write(src)
+          print('patched hide tab bar')
+          PY
+          grep -q 'toolbar(.hidden, for: .tabBar)' Sources/App/RootView.swift || { echo "tab bar patch did not apply"; exit 1; }
+
       - name: Patch build stamp
         working-directory: app
         run: |
@@ -560,7 +579,7 @@ jobs:
           import re
           path = 'project.yml'
           src = open(path, encoding='utf-8').read()
-          src, n = re.subn(r'MARKETING_VERSION: "?[0-9.]+'?', 'MARKETING_VERSION: "0.4.5"', src)
+          src, n = re.subn(r'MARKETING_VERSION: "?[0-9.]+\"?', 'MARKETING_VERSION: "0.4.5"', src)
           assert n >= 1, 'MARKETING_VERSION not found'
           open(path, 'w', encoding='utf-8').write(src)
 
@@ -649,7 +668,7 @@ jobs:
             "$RUNNER_TEMP/iPhoneTheme.ipa" \
             --repo "$GITHUB_REPOSITORY" \
             --title "iPhone主题 未签名IPA" \
-            --notes "v0.4.5: 合并上游 Facet v0.1.8（红点角标 / 相机开关 / 时间秒数）"
+            --notes "v0.4.5: 合并上游 v0.1.8（红点角标 / 相机 / 时间秒数）+ 隐藏底部标签栏"
 
       - name: Publish failure logs
         if: failure()
