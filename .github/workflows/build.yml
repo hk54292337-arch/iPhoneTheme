@@ -8,6 +8,8 @@ on:
 permissions:
   contents: write
 
+# v0.4.5: merge upstream Facet v0.1.8 on top of the wallpaper fixes
+
 jobs:
   build:
     runs-on: macos-15
@@ -41,8 +43,118 @@ jobs:
           if curl -fsSL --max-time 90 "$ICON" -o app/Sources/Assets.xcassets/AppIcon.appiconset/AppIcon.png; then
             echo "icon replaced"
           else
-            echo "icon download failed"
+            echo "icon download failed, keep upstream icon"
           fi
+
+      - name: Merge upstream v0.1.8
+        run: |
+          set -e
+          cd "$RUNNER_TEMP"
+          curl -fsSL --max-time 180 "https://codeload.github.com/huami1314/Facet/tar.gz/bdf028c" -o up.tgz
+          mkdir -p ups && tar -xzf up.tgz -C ups --strip-components=1
+          cd "$GITHUB_WORKSPACE/app"
+          for f in Sources/App/BackupsView.swift Sources/App/BadgeTool.swift Sources/App/CardFaceApp.swift Sources/App/SpringBoardTool.swift Sources/App/ToolsView.swift Sources/Core/BadgeStore.swift Sources/Core/PlistStore.swift Sources/Core/SpringBoard.swift Sources/Resources/en.lproj/Localizable.strings Sources/Resources/zh-Hans.lproj/Localizable.strings Sources/Resources/zh-Hant.lproj/Localizable.strings; do
+            test -s "$RUNNER_TEMP/ups/$f"
+            cp "$RUNNER_TEMP/ups/$f" "$f"
+          done
+          grep -q "struct BadgeTool" Sources/App/BadgeTool.swift
+          grep -q "AppleICUTimeFormatStrings" Sources/Core/SpringBoard.swift
+          grep -q "case camera" Sources/Core/PlistStore.swift
+          python3 - <<'PY'
+          path = 'Sources/App/ToolsView.swift'
+          src = open(path, encoding='utf-8').read()
+
+          head = 'struct ToolsView: View {\n    @EnvironmentObject private var model: AppModel\n'
+          assert src.count(head) == 1, 'toolsview head'
+          src = src.replace(head, head + '    @StateObject private var license = LicenseManager.shared\n    @State private var showRenew = false\n', 1)
+
+          anchor = '                            detail: L("Silence the disclosure beeps"))\n                }\n            }\n'
+          assert src.count(anchor) == 1, 'call tone row'
+          block = ('                            detail: L("Silence the disclosure beeps"))\n'
+                   '                }\n'
+                   '                NavigationLink {\n'
+                   '                    BatteryCheckTool()\n'
+                   '                } label: {\n'
+                   '                    ToolRow(icon: "battery.100.bolt", tint: .green,\n'
+                   '                            title: "\u7535\u6c60\u4f53\u68c0",\n'
+                   '                            detail: "\u771f\u5b9e\u5bb9\u91cf\u3001\u5faa\u73af\u3001\u5185\u963b\u4e0e\u5386\u53f2\u8d8b\u52bf")\n'
+                   '                }\n'
+                   '            }\n'
+                   '\n'
+                   '            if FeatureGate.supported {\n'
+                   '                Section {\n'
+                   '                    NavigationLink {\n'
+                   '                        LockWallpaperTool()\n'
+                   '                    } label: {\n'
+                   '                        ToolRow(icon: "photo.on.rectangle.angled", tint: .cyan,\n'
+                   '                                title: "\u81ea\u5b9a\u4e49\u9501\u5c4f\u58c1\u7eb8",\n'
+                   '                                detail: "\u5bfc\u5165 .tendies \u58c1\u7eb8\u5305\u5e76\u5e94\u7528")\n'
+                   '                    }\n'
+                   '                    NavigationLink {\n'
+                   '                        KeypadThemeTool()\n'
+                   '                    } label: {\n'
+                   '                        ToolRow(icon: "circle.grid.3x3", tint: .mint,\n'
+                   '                                title: "\u62e8\u53f7\u952e\u76d8\u7f8e\u5316",\n'
+                   '                                detail: "\u5bfc\u5165 .passthm \u4e3b\u9898\u5305")\n'
+                   '                    }\n'
+                   '                    NavigationLink {\n'
+                   '                        LockFootnoteTool()\n'
+                   '                    } label: {\n'
+                   '                        ToolRow(icon: "character.textbox", tint: .brown,\n'
+                   '                                title: "\u9501\u5c4f\u5e95\u90e8\u7b7e\u540d\u6587\u5b57",\n'
+                   '                                detail: "\u5728\u9501\u5c4f\u5e95\u90e8\u663e\u793a\u81ea\u5b9a\u4e49\u6587\u5b57")\n'
+                   '                    }\n'
+                   '                } header: {\n'
+                   '                    Text("\u4e2a\u6027\u5316")\n'
+                   '                } footer: {\n'
+                   '                    Text(FeatureGate.warning)\n'
+                   '                }\n'
+                   '            }\n')
+          src = src.replace(anchor, block, 1)
+
+          tail = '        }\n        .navigationTitle(Brand.name)\n    }\n}\n\nstruct ToolRow: View {'
+          assert src.count(tail) == 1, 'toolsview tail'
+          lic = ('\n'
+                 '            Section {\n'
+                 '                HStack {\n'
+                 '                    Image(systemName: license.isExpiringSoon ? "exclamationmark.triangle.fill" : "checkmark.seal.fill")\n'
+                 '                        .foregroundStyle(license.isExpiringSoon ? Color.orange : Color.green)\n'
+                 '                    Text("\u6388\u6743\u72b6\u6001")\n'
+                 '                    Spacer()\n'
+                 '                    TimelineView(.periodic(from: .now, by: 1)) { context in\n'
+                 '                        Text(license.isPermanent\n'
+                 '                             ? "\u6c38\u4e45\u6709\u6548"\n'
+                 '                             : "\u5269\u4f59 \\(license.remainingText(at: context.date))")\n'
+                 '                            .font(.subheadline)\n'
+                 '                            .foregroundStyle(license.isExpiringSoon ? Color.orange : Color.secondary)\n'
+                 '                    }\n'
+                 '                }\n'
+                 '\n'
+                 '                Button("\u8d2d\u5361\u70b9\u6211") { license.openShop() }\n'
+                 '            }\n'
+                 '        }\n'
+                 '        .navigationTitle(Brand.name)\n'
+                 '        .onAppear {\n'
+                 '            if license.isExpiringSoon { showRenew = true }\n'
+                 '        }\n'
+                 '        .alert("\u6388\u6743\u5373\u5c06\u5230\u671f", isPresented: $showRenew) {\n'
+                 '            Button("\u8d2d\u5361\u70b9\u6211") { license.openShop() }\n'
+                 '            Button("\u7a0d\u540e", role: .cancel) {}\n'
+                 '        } message: {\n'
+                 '            Text("\u5f53\u524d\u6388\u6743\u5269\u4f59\u65f6\u95f4\u4e0d\u8db3 48 \u5c0f\u65f6\uff0c\u5230\u671f\u540e\u5e94\u7528\u5c06\u65e0\u6cd5\u4f7f\u7528\u3002")\n'
+                 '        }\n'
+                 '    }\n'
+                 '}\n'
+                 '\n'
+                 'struct ToolRow: View {')
+          src = src.replace(tail, lic, 1)
+
+          open(path, 'w', encoding='utf-8').write(src)
+          assert src.count('{') == src.count('}'), 'unbalanced braces'
+          print('merged ToolsView rows=' + str(src.count('NavigationLink {')))
+          PY
+          grep -q "BatteryCheckTool()" Sources/App/ToolsView.swift
+          grep -q "LicenseManager.shared" Sources/App/ToolsView.swift
 
       - name: Fetch GestaltX access layer
         working-directory: app
@@ -92,6 +204,8 @@ jobs:
               '                let directory = container + "/Library/ConfigurationProfiles"')
           assert src.count(anchor) == 1, 'footnote anchor not unique'
           patch = (
+              '                // Same layout GestaltX uses: the shared device configuration\n'
+              '                // lives in the configurationprofiles system group container.\n'
               '                let directory = "/private/var/containers/Shared/SystemGroup/systemgroup.com.apple.configurationprofiles/Library/ConfigurationProfiles"')
           open(path, 'w', encoding='utf-8').write(src.replace(anchor, patch, 1))
           print('patched footnote path')
@@ -446,7 +560,7 @@ jobs:
           import re
           path = 'project.yml'
           src = open(path, encoding='utf-8').read()
-          src, n = re.subn(r'MARKETING_VERSION: "?[0-9.]+"?', 'MARKETING_VERSION: "0.4.4"', src)
+          src, n = re.subn(r'MARKETING_VERSION: "?[0-9.]+'?', 'MARKETING_VERSION: "0.4.5"', src)
           assert n >= 1, 'MARKETING_VERSION not found'
           open(path, 'w', encoding='utf-8').write(src)
 
@@ -461,7 +575,7 @@ jobs:
           open(path, 'w', encoding='utf-8').write(src)
           print('patched build stamp')
           PY
-          grep -q 'MARKETING_VERSION: "0.4.4"' project.yml || { echo "version not bumped"; exit 1; }
+          grep -q 'MARKETING_VERSION: "0.4.5"' project.yml || { echo "version not bumped"; exit 1; }
           grep -q '\[build\]' Sources/Core/CrossContainer.swift || { echo "stamp missing"; exit 1; }
 
       - name: Regenerate Xcode project
@@ -531,11 +645,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v0.4.4-b${{ github.run_number }}" \
+          gh release create "v0.4.5-b${{ github.run_number }}" \
             "$RUNNER_TEMP/iPhoneTheme.ipa" \
             --repo "$GITHUB_REPOSITORY" \
             --title "iPhone主题 未签名IPA" \
-            --notes "v0.4.4: 壁纸 ID 按原类型写回 plist"
+            --notes "v0.4.5: 合并上游 Facet v0.1.8（红点角标 / 相机开关 / 时间秒数）"
 
       - name: Publish failure logs
         if: failure()
