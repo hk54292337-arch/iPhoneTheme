@@ -86,6 +86,82 @@ else:
     print('[wc] tools entry inserted')
 PY
 
+# 首页布局：个性化分组上移到工具分组之前，并暂时隐藏授权/卡密状态卡片。
+python3 - <<'PY'
+path = 'Sources/App/ToolsView.swift'
+src = open(path, encoding='utf-8').read()
+
+def brace_end(text, open_index):
+    depth = 0
+    quote = None
+    escaped = False
+    i = open_index
+    while i < len(text):
+        c = text[i]
+        if quote is not None:
+            if escaped:
+                escaped = False
+            elif c == '\\':
+                escaped = True
+            elif c == quote:
+                quote = None
+        else:
+            if c in ('"', "'"):
+                quote = c
+            elif c == '{':
+                depth += 1
+            elif c == '}':
+                depth -= 1
+                if depth == 0:
+                    return i
+        i += 1
+    raise RuntimeError('unbalanced braces in ToolsView')
+
+def line_start(text, index):
+    return text.rfind('\n', 0, index) + 1
+
+utility_anchor = 'ForEach(utilityTools)'
+feature_anchor = 'if FeatureGate.supported {'
+if utility_anchor in src and feature_anchor in src:
+    u_for = src.index(utility_anchor)
+    u_marker = src.rfind('Section {', 0, u_for)
+    assert u_marker != -1, 'utility section marker missing'
+    u_end = brace_end(src, src.index('{', u_marker))
+    u_ls = line_start(src, u_marker)
+
+    p_if = src.index(feature_anchor)
+    p_end = brace_end(src, src.index('{', p_if))
+    p_ls = line_start(src, p_if)
+
+    if u_ls < p_ls:
+        utility_block = src[u_ls:u_end + 1]
+        personal_block = src[p_ls:p_end + 1]
+        src = src[:u_ls] + personal_block + '\n\n' + utility_block + src[p_end + 1:]
+        print('[ui] personalization moved before utility tools')
+    else:
+        print('[ui] home section order already adjusted')
+else:
+    raise RuntimeError('home section anchors missing')
+
+license_anchor = 'Text("授权状态")'
+if license_anchor in src:
+    l_text = src.index(license_anchor)
+    l_marker = src.rfind('Section {', 0, l_text)
+    assert l_marker != -1, 'license section marker missing'
+    l_end = brace_end(src, src.index('{', l_marker))
+    l_ls = line_start(src, l_marker)
+    src = src[:l_ls] + src[l_end + 1:]
+    print('[ui] license status section hidden')
+else:
+    print('[ui] license status section already hidden')
+
+assert '自定义锁屏壁纸' in src
+assert 'ForEach(utilityTools)' in src
+assert src.index('自定义锁屏壁纸') < src.index('ForEach(utilityTools)')
+assert license_anchor not in src
+open(path, 'w', encoding='utf-8').write(src)
+PY
+
 # 编译前自检。
 grep -q 'struct WCStyleTool' Sources/App/WCStyleTool.swift
 grep -q 'WCStyleBridge.h' "$BRIDGE"
