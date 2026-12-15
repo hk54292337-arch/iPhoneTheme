@@ -1,0 +1,30 @@
+name: Pin upstream v0.2.3
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/pin-v023.yml
+
+permissions:
+  contents: write
+
+jobs:
+  pin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rewrite upstream pin
+        run: |
+          set -e
+          F=.github/workflows/build.yml
+          sed -i 's/4465d098d617aef38600794819c69f91efca7ba7/a4e0a22f840749c88f8b64c5415317ceef0c6800/g' "$F"
+          sed -i 's/v0\.2\.2/v0.2.3/g' "$F"
+          sed -i 's/0\.5\.0/0.5.1/g' "$F"
+          grep -q 'a4e0a22f840749c88f8b64c5415317ceef0c6800' "$F"
+          grep -q 'MARKETING_VERSION: "0.5.1"' "$F"
+          git config user.name ci
+          git config user.email ci@local
+          git add "$F"
+          git commit -m "pin upstream v0.2.3 (build 0.5.1)" || true
+          git push origin HEAD:main || true
