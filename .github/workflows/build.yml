@@ -8,7 +8,8 @@ on:
 permissions:
   contents: write
 
-# v0.5.0: merge upstream Facet v0.2.2 (AI Home Organizer, blobswap tokens, in-place backup fix), free edition
+# v0.5.1: merge upstream Facet v0.2.3 (iPhone Duo adaptive, camera/system toggles, ToneStore fix)
+#         + WeChat style lab (hotd0g default channel / worse_query fallback), free edition
 
 jobs:
   build:
@@ -46,11 +47,11 @@ jobs:
             echo "icon download failed, keep upstream icon"
           fi
 
-      - name: Merge upstream v0.2.2
+      - name: Merge upstream v0.2.3
         run: |
           set -e
           cd "$RUNNER_TEMP"
-          curl -fsSL --max-time 180 "https://codeload.github.com/huami1314/Facet/tar.gz/4465d098d617aef38600794819c69f91efca7ba7" -o up.tgz
+          curl -fsSL --max-time 180 "https://codeload.github.com/huami1314/Facet/tar.gz/a4e0a22f840749c88f8b64c5415317ceef0c6800" -o up.tgz
           mkdir -p ups && tar -xzf up.tgz -C ups --strip-components=1
           cd "$GITHUB_WORKSPACE/app"
           mkdir -p Sources/Widgets
@@ -204,6 +205,10 @@ jobs:
           done
           test -s Sources/Access/GXCustomizationAccess.m
           grep -q "resolveDataContainerForIdentifier" Sources/Access/GXCustomizationAccess.m
+
+      - name: Integrate WeChat style tool
+        working-directory: app
+        run: bash "$GITHUB_WORKSPACE/ci/wc-integrate.sh"
 
       - name: Patch container grant
         working-directory: app
@@ -507,7 +512,7 @@ jobs:
 
           stale = 'Text("\u5e94\u7528\u540e\u9700\u8981\u91cd\u542f\u624b\u673a\u624d\u4f1a\u751f\u6548\u3002\u300c\u91cd\u7f6e\u58c1\u7eb8\u5408\u96c6\u300d\u4f1a\u6e05\u6389\u9501\u5c4f\u58c1\u7eb8\u9009\u62e9\u5668\u91cc\u7684\u7b2c\u4e09\u65b9\u58c1\u7eb8\uff0c\u6062\u590d\u7cfb\u7edf\u9ed8\u8ba4\u3002")'
           assert src.count(stale) == 1, 'footer text not unique'
-          src = src.replace(stale, 'Text("\u5e94\u7528\u540e PosterBoard \u4f1a\u81ea\u52a8\u6253\u5f00\uff0c\u8bf7\u5230\u540e\u53f0\u628a\u5b83\u4e0a\u6ed1\u5173\u95ed\u3002\u5220\u9664\u53ea\u6e05\u672c App \u5199\u8fc7\u7684\u58c1\u7eb8\uff0c\u7cfb\u7edf\u58c1\u7eb8\u4e0d\u4f1a\u53d7\u5f71\u54cd\u3002")', 1)
+          src = src.replace(stale, 'Text("\u5e94\u7528\u540e PosterBoard \u4f1a\u81ea\u52a8\u6253\u5f00\uff0c\u8bf7\u5230\u540e\u53f0\u628a\u5b83\u4e0a\u6ed1\u5173\u95ed\u3002\u5220\u9664\u53ea\u6e05\u672c App \u5199\u8fc7\u7684\u58c1\u7eb8\uff0c\u7cfb\u7edf\u58c1\u7eb8\u4e0d\u4f1a\u53d7\u5230\u5f71\u54cd\u3002")', 1)
 
           toolbarAnchor = '        .navigationTitle("\u81ea\u5b9a\u4e49\u9501\u5c4f\u58c1\u7eb8")\n        .navigationBarTitleDisplayMode(.inline)'
           assert src.count(toolbarAnchor) == 1, 'toolbar anchor not unique'
@@ -614,7 +619,7 @@ jobs:
           import re
           path = 'project.yml'
           src = open(path, encoding='utf-8').read()
-          src, n = re.subn(r'MARKETING_VERSION: "?[0-9.]+\"?', 'MARKETING_VERSION: "0.5.0"', src)
+          src, n = re.subn(r'MARKETING_VERSION: "?[0-9.]+\"?', 'MARKETING_VERSION: "0.5.1"', src)
           assert n >= 1, 'MARKETING_VERSION not found'
           open(path, 'w', encoding='utf-8').write(src)
 
@@ -629,7 +634,7 @@ jobs:
           open(path, 'w', encoding='utf-8').write(src)
           print('patched build stamp')
           PY
-          grep -q 'MARKETING_VERSION: "0.5.0"' project.yml || { echo "version not bumped"; exit 1; }
+          grep -q 'MARKETING_VERSION: "0.5.1"' project.yml || { echo "version not bumped"; exit 1; }
           grep -q '\[build\]' Sources/Core/CrossContainer.swift || { echo "stamp missing"; exit 1; }
 
       - name: Regenerate Xcode project
@@ -702,11 +707,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v0.5.0-b${{ github.run_number }}" \
+          gh release create "v0.5.1-b${{ github.run_number }}" \
             "$RUNNER_TEMP/iPhoneTheme.ipa" \
             --repo "$GITHUB_REPOSITORY" \
-            --title "iPhone主题 未签名IPA" \
-            --notes "v0.5.0: 合并上游 v0.2.2（AI 整理桌面 / 沙盒令牌 / 原位备份修复）+ 免卡密 + 打赏置顶"
+            --title "iPhone主题 未签名IPA v0.5.1" \
+            --notes "v0.5.1：合并上游 Facet v0.2.3（iPhone Duo 自适应、零售机相机/系统开关、ToneStore 修复）；新增微信风格开关（hotd0g 新通道默认，可切换兼容通道，失败自动回退）；保留原有全部功能与免卡密版本。"
 
       - name: Publish failure logs
         if: failure()
