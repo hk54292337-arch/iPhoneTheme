@@ -86,7 +86,7 @@ else:
     print('[wc] tools entry inserted')
 PY
 
-# 首页布局：个性化分组上移到工具分组之前，并暂时隐藏授权/卡密状态卡片。
+# 首页布局：个性化分组上移到工具分组之前，保留底部授权/剩余时长卡片。
 python3 - <<'PY'
 path = 'Sources/App/ToolsView.swift'
 src = open(path, encoding='utf-8').read()
@@ -144,25 +144,18 @@ else:
     raise RuntimeError('home section anchors missing')
 
 license_anchor = 'Text("授权状态")'
-if license_anchor in src:
-    l_text = src.index(license_anchor)
-    l_marker = src.rfind('Section {', 0, l_text)
-    assert l_marker != -1, 'license section marker missing'
-    l_end = brace_end(src, src.index('{', l_marker))
-    l_ls = line_start(src, l_marker)
-    src = src[:l_ls] + src[l_end + 1:]
-    print('[ui] license status section hidden')
-else:
-    print('[ui] license status section already hidden')
+assert license_anchor in src, 'license status section missing from generated ToolsView'
+assert 'remainingText' in src, 'license remaining duration text missing'
 
 assert '自定义锁屏壁纸' in src
 assert 'ForEach(utilityTools)' in src
 assert src.index('自定义锁屏壁纸') < src.index('ForEach(utilityTools)')
-assert license_anchor not in src
+assert license_anchor in src
 open(path, 'w', encoding='utf-8').write(src)
+print('[ui] home order adjusted; license status section preserved')
 PY
 
-# 首页公告行、打赏按钮样式与居中弹层适配；恢复卡密激活构建。
+# 首页公告作为普通列表分组插入；彻底移除“打赏作者”入口；居中弹层适配。
 rm -f Sources/Resources/FreeEdition.txt
 test ! -e Sources/Resources/FreeEdition.txt
 
@@ -197,7 +190,7 @@ def brace_end(text, open_index):
     raise RuntimeError('unbalanced braces while patching SwiftUI view')
 
 
-# ToolsView：公告/更新作为普通列表分组插入，打赏行使用 plain 按钮保持图标一致。
+# ToolsView：公告/更新作为普通列表分组插入，删除整个打赏作者 Section。
 tools = Path('Sources/App/ToolsView.swift')
 src = tools.read_text(encoding='utf-8')
 
@@ -206,19 +199,30 @@ if 'HomeFeedSection()' not in src:
     assert needle in src, 'List anchor missing'
     src = src.replace(needle, needle + '\n                        HomeFeedSection()', 1)
 
-tip_action = "NotificationCenter.default.post(name: .facetShowTip"
-if tip_action in src:
-    action_pos = src.index(tip_action)
-    label_pos = src.index('label: {', action_pos)
-    label_brace = src.index('{', label_pos)
-    label_end = brace_end(src, label_brace)
-    tail = src[label_end + 1:label_end + 160]
-    if '.buttonStyle(.plain)' not in tail:
-        close_line_start = src.rfind('\n', 0, label_end) + 1
-        close_indent = src[close_line_start:label_end]
-        insertion = '\n' + close_indent + '.buttonStyle(.plain)'
-        src = src[:label_end + 1] + insertion + src[label_end + 1:]
+tip_markers = [
+    "NotificationCenter.default.post(name: .facetShowTip",
+    'cup.and.saucer.fill',
+    '打赏作者',
+]
+tip_positions = [src.index(marker) for marker in tip_markers if marker in src]
+if tip_positions:
+    tip_pos = min(tip_positions)
+    section_marker = src.rfind('Section {', 0, tip_pos)
+    assert section_marker != -1, 'tip section marker missing'
+    section_brace = src.index('{', section_marker)
+    section_end = brace_end(src, section_brace)
+    section_start = src.rfind('\n', 0, section_marker) + 1
+    removal_end = section_end + 1
+    # 同时吃掉 Section 后面的一个空行，避免首页顶部留下大块空白。
+    if src[removal_end:removal_end + 2] == '\n\n':
+        removal_end += 1
+    src = src[:section_start] + src[removal_end:]
+    print('[ui] tip author section removed')
+else:
+    print('[ui] tip author section already removed')
 
+assert '打赏作者' not in src, 'tip author title still present'
+assert 'facetShowTip' not in src, 'tip action still present in ToolsView'
 assert 'HomeFeedSection()' in src
 tools.write_text(src, encoding='utf-8')
 
@@ -264,6 +268,12 @@ for f in WCSandbox.m WCHotd0g.m WCLSDatabase.m WCLSParser.m ExptStore.m WCLabExp
 done
 python3 -c "import json;json.load(open('Sources/Resources/WCLabFeatures.json'))"
 grep -q 'HomeFeedSection()' Sources/App/ToolsView.swift
+grep -q 'Text(\"授权状态\")' Sources/App/ToolsView.swift
+grep -q 'remainingText' Sources/App/ToolsView.swift
+if grep -q '打赏作者' Sources/App/ToolsView.swift; then
+  echo "[wc] tip author entry was not removed" >&2
+  exit 1
+fi
 grep -q 'CenteredFeedOverlay()' Sources/App/RootView.swift
 grep -q 'CenteredActivationCard()' Sources/App/RootView.swift
 test ! -e Sources/Resources/FreeEdition.txt
