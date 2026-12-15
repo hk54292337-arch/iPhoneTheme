@@ -1,3 +1,4 @@
+
 name: Build IPA
 
 on:
@@ -14,7 +15,7 @@ permissions:
 jobs:
   build:
     runs-on: macos-26-intel
-    timeout-minutes: 45
+    timeout-minutes: 90
     env:
       SRC: https://github.com/hk54292337-arch/Facet.git
       ICON: https://gggggka.bond/appicon.png
@@ -657,7 +658,7 @@ jobs:
           set -o pipefail
           xcodebuild -project Facet.xcodeproj -scheme Facet \
             -configuration Release -sdk iphoneos ARCHS=arm64 \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO COMPILER_INDEX_STORE_ENABLE=NO SWIFT_COMPILATION_MODE=incremental SWIFT_OPTIMIZATION_LEVEL=-Onone \
             CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/build" build 2>&1 | tee "$RUNNER_TEMP/diag/xcodebuild.log"
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
           cp -R "$RUNNER_TEMP/build/Facet.app" "$RUNNER_TEMP/ipa/Payload/"
