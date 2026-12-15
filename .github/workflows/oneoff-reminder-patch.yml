@@ -1,0 +1,75 @@
+name: One-off reminder patch
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    if: ${{ !contains(github.event.head_commit.message, 'ci: apply renewal reminder patch') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Append reminder patch to integration script
+        run: |
+          set -euo pipefail
+          if grep -q 'RenewReminder.shouldShow' ci/wc-integrate.sh; then
+            echo 'already patched'
+            exit 0
+          fi
+          cat >> ci/wc-integrate.sh <<'PATCHEOF'
+
+# 到期提醒每天最多一次；购买入口改为查看价格。
+python3 - <<'REMINDERPY'
+from pathlib import Path
+import re
+
+tools = Path('Sources/App/ToolsView.swift')
+src = tools.read_text(encoding='utf-8')
+
+src = src.replace('Button("购卡点我")', 'Button("查看价格")')
+
+pattern = r'\.onAppear\s*\{\s*if license\.isExpiringSoon \{ showRenew = true \}\s*\}'
+replacement = (
+    '.onAppear {\n'
+    '                      Task {\n'
+    '                          if await RenewReminder.shouldShow(license: license) {\n'
+    '                              showRenew = true\n'
+    '                          }\n'
+    '                      }\n'
+    '                  }'
+)
+src, count = re.subn(pattern, replacement, src, count=1, flags=re.S)
+assert count == 1, f'renew reminder onAppear replaced={count}'
+
+tools.write_text(src, encoding='utf-8')
+print('[ui] renewal reminder throttled and pricing label ready')
+REMINDERPY
+
+grep -q 'RenewReminder.shouldShow' Sources/App/ToolsView.swift
+grep -q '查看价格' Sources/App/ToolsView.swift
+if grep -q '购卡点我' Sources/App/ToolsView.swift; then
+  echo '[wc] old purchase title still present' >&2
+  exit 1
+fi
+PATCHEOF
+
+      - name: Commit patch
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add ci/wc-integrate.sh
+          if git diff --cached --quiet; then
+            echo 'no changes'
+            exit 0
+          fi
+          git commit -m 'ci: apply renewal reminder patch'
+          git push origin HEAD:main
