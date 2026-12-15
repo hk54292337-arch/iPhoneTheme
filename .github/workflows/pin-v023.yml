@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: write
+  workflows: write
 
 jobs:
   pin:
@@ -27,4 +28,4 @@ jobs:
           git config user.email ci@local
           git add "$F"
           git commit -m "pin upstream v0.2.3 (build 0.5.1)" || true
-          git push origin HEAD:main || true
+          git push origin HEAD:main
