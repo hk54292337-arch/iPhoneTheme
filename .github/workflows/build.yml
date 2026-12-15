@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-26-intel
     timeout-minutes: 45
     env:
       SRC: https://github.com/hk54292337-arch/Facet.git
