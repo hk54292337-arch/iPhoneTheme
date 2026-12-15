@@ -162,6 +162,99 @@ assert license_anchor not in src
 open(path, 'w', encoding='utf-8').write(src)
 PY
 
+# 首页公告行、打赏按钮样式与居中弹层适配；恢复卡密激活构建。
+rm -f Sources/Resources/FreeEdition.txt
+test ! -e Sources/Resources/FreeEdition.txt
+
+python3 - <<'PY'
+from pathlib import Path
+
+
+def brace_end(text, open_index):
+    depth = 0
+    quote = None
+    escaped = False
+    i = open_index
+    while i < len(text):
+        c = text[i]
+        if quote is not None:
+            if escaped:
+                escaped = False
+            elif c == '\\':
+                escaped = True
+            elif c == quote:
+                quote = None
+        else:
+            if c in ('"', "'"):
+                quote = c
+            elif c == '{':
+                depth += 1
+            elif c == '}':
+                depth -= 1
+                if depth == 0:
+                    return i
+        i += 1
+    raise RuntimeError('unbalanced braces while patching SwiftUI view')
+
+
+# ToolsView：公告/更新作为普通列表分组插入，打赏行使用 plain 按钮保持图标一致。
+tools = Path('Sources/App/ToolsView.swift')
+src = tools.read_text(encoding='utf-8')
+
+if 'HomeFeedSection()' not in src:
+    needle = 'List {'
+    assert needle in src, 'List anchor missing'
+    src = src.replace(needle, needle + '\n                        HomeFeedSection()', 1)
+
+tip_action = "NotificationCenter.default.post(name: .facetShowTip"
+if tip_action in src:
+    action_pos = src.index(tip_action)
+    label_pos = src.index('label: {', action_pos)
+    label_brace = src.index('{', label_pos)
+    label_end = brace_end(src, label_brace)
+    tail = src[label_end + 1:label_end + 160]
+    if '.buttonStyle(.plain)' not in tail:
+        close_line_start = src.rfind('\n', 0, label_end) + 1
+        close_indent = src[close_line_start:label_end]
+        insertion = '\n' + close_indent + '.buttonStyle(.plain)'
+        src = src[:label_end + 1] + insertion + src[label_end + 1:]
+
+assert 'HomeFeedSection()' in src
+tools.write_text(src, encoding='utf-8')
+
+# RootView：移除顶部悬浮公告条，挂载全局居中卡片层；激活页换成居中卡片。
+root = Path('Sources/App/RootView.swift')
+rsrc = root.read_text(encoding='utf-8')
+
+old_inset = '        .safeAreaInset(edge: .top, spacing: 0) { UpdateBanner() }\n'
+if old_inset in rsrc:
+    rsrc = rsrc.replace(old_inset, '', 1)
+
+overlay_anchor = '        .overlay(alignment: .bottom) { trialBar }\n'
+if 'CenteredFeedOverlay()' not in rsrc:
+    assert overlay_anchor in rsrc, 'trial overlay anchor missing'
+    rsrc = rsrc.replace(
+        overlay_anchor,
+        overlay_anchor + '        .overlay { CenteredFeedOverlay() }\n',
+        1,
+    )
+
+if 'CenteredActivationCard()' not in rsrc:
+    assert 'ActivationView()' in rsrc, 'activation call missing'
+    rsrc = rsrc.replace('ActivationView()', 'CenteredActivationCard()')
+
+assert 'UpdateBanner()' not in rsrc
+assert 'CenteredFeedOverlay()' in rsrc
+assert 'CenteredActivationCard()' in rsrc
+root.write_text(rsrc, encoding='utf-8')
+print('[ui] feed row, centered overlays and paid activation build ready')
+PY
+
+grep -q 'HomeFeedSection()' Sources/App/ToolsView.swift
+grep -q 'CenteredFeedOverlay()' Sources/App/RootView.swift
+grep -q 'CenteredActivationCard()' Sources/App/RootView.swift
+test -s Sources/App/CenteredLicenseUI.swift
+
 # 编译前自检。
 grep -q 'struct WCStyleTool' Sources/App/WCStyleTool.swift
 grep -q 'WCStyleBridge.h' "$BRIDGE"
@@ -170,5 +263,9 @@ for f in WCSandbox.m WCHotd0g.m WCLSDatabase.m WCLSParser.m ExptStore.m WCLabExp
   test -s "Sources/Access/$f" || { echo "[wc] $f missing" >&2; exit 1; }
 done
 python3 -c "import json;json.load(open('Sources/Resources/WCLabFeatures.json'))"
+grep -q 'HomeFeedSection()' Sources/App/ToolsView.swift
+grep -q 'CenteredFeedOverlay()' Sources/App/RootView.swift
+grep -q 'CenteredActivationCard()' Sources/App/RootView.swift
+test ! -e Sources/Resources/FreeEdition.txt
 
 echo "[wc] integration complete"
