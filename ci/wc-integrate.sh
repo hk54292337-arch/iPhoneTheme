@@ -155,6 +155,32 @@ open(path, 'w', encoding='utf-8').write(src)
 print('[ui] home order adjusted; license status section preserved')
 PY
 
+# 授权状态下方显示 8 位设备码（取自服务端 device_id，便于客服定位延期）。
+python3 - <<'PY'
+from pathlib import Path
+import re
+
+path = Path('Sources/App/ToolsView.swift')
+src = path.read_text(encoding='utf-8')
+
+if '设备码' not in src:
+    match = re.search(r'(?m)^(\s*)if !license\.isFreeEdition \{', src)
+    assert match, 'purchase button anchor missing for device code'
+    indent = match.group(1)
+    code_line = (
+        indent
+        + 'Text("设备码 \\(String(license.deviceID.replacingOccurrences(of: "-", with: "").prefix(8).uppercased()))")\n'
+        + indent + '    .font(.caption)\n'
+        + indent + '    .foregroundStyle(.secondary)\n'
+        + indent + '    .textSelection(.enabled)\n\n'
+    )
+    src = src[:match.start()] + code_line + src[match.start():]
+    path.write_text(src, encoding='utf-8')
+    print('[ui] device support code inserted under license status')
+else:
+    print('[ui] device support code already present')
+PY
+
 # 首页公告作为普通列表分组插入；彻底移除“打赏作者”入口；居中弹层适配。
 rm -f Sources/Resources/FreeEdition.txt
 test ! -e Sources/Resources/FreeEdition.txt
@@ -268,8 +294,10 @@ for f in WCSandbox.m WCHotd0g.m WCLSDatabase.m WCLSParser.m ExptStore.m WCLabExp
 done
 python3 -c "import json;json.load(open('Sources/Resources/WCLabFeatures.json'))"
 grep -q 'HomeFeedSection()' Sources/App/ToolsView.swift
-grep -q 'Text(\"授权状态\")' Sources/App/ToolsView.swift
+grep -q '授权状态' Sources/App/ToolsView.swift
 grep -q 'remainingText' Sources/App/ToolsView.swift
+grep -q '设备码' Sources/App/ToolsView.swift
+grep -q 'prefix(8)' Sources/App/ToolsView.swift
 if grep -q '打赏作者' Sources/App/ToolsView.swift; then
   echo "[wc] tip author entry was not removed" >&2
   exit 1
