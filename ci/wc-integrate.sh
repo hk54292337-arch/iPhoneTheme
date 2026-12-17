@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# CI 入口：先执行已固定的微信风格/授权 UI 集成，再执行 Siri 大模型助手补丁。
+# CI 入口：先执行已固定的微信风格/授权 UI 集成，再执行多应用液态玻璃补丁。
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -13,11 +13,5 @@ if [ ! -s "$BASE_SCRIPT" ]; then
 fi
 
 bash "$BASE_SCRIPT"
-
-SIRI_PATCH="$SCRIPT_DIR/siri-llm-integrate.sh"
-if [ -f "$SIRI_PATCH" ]; then
-  bash "$SIRI_PATCH"
-else
-  echo "[siri-llm] integration script missing" >&2
-  exit 1
-fi
+bash "$SCRIPT_DIR/liquidglass/integrate.sh"
+echo "[wc] base + multi-app liquid glass integration complete"
