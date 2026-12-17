@@ -28,7 +28,7 @@ raw = icon.read_bytes()
 assert raw[:8] == b'\x89PNG\r\n\x1a\n' and len(raw) > 100000, 'invalid clean app icon'
 print('[wc] clean full-bleed app icon installed', len(raw))
 
-# 移除所有购卡/购买入口：激活页底部按钮、授权卡按钮、到期弹窗按钮、激活卡片里的购买卡密按钮。
+# 仅移除「购卡点我」按钮：激活页底部、授权卡、到期弹窗；保留「购买卡密」等其他功能。
 def strip_purchase_ui(path):
     src = Path(path).read_text(encoding='utf-8')
     before = src
@@ -37,17 +37,12 @@ def strip_purchase_ui(path):
         r'^[ \t]*Button\("购卡点我"\)[ \t]*\{[ \t]*license\.openShop\(\)[ \t]*\}\n(?:[ \t]*\.[^\n]*\n)*',
         '', src, flags=re.M)
     src = re.sub(r'^[ \t]*if !license\.isFreeEdition \{\s*\}\n', '', src, flags=re.M)
-    # CenteredLicenseUI：激活卡片里的「购买卡密」按钮
-    src = re.sub(
-        r'^[ \t]*Button[ \t]*\{[ \t\r\n]*license\.openShop\(\)[ \t\r\n]*\}[ \t]*label:[ \t]*\{[\s\S]*?^[ \t]*\}[ \t]*\n(?:[ \t]*\.[^\n]*\n)*[ \t]*\n?',
-        '', src, flags=re.M)
     assert 'Button("购卡点我")' not in src, f'purchase button still present in {path}'
     assert 'license.openShop()' not in src, f'shop action still present in {path}'
-    assert 'Text("购买卡密")' not in src, f'buy-card button still present in {path}'
     Path(path).write_text(src, encoding='utf-8')
     print('[wc] purchase UI stripped:', path, 'changed' if src != before else 'already clean')
 
-for p in ['Sources/App/ToolsView.swift', 'Sources/App/RootView.swift', 'Sources/App/CenteredLicenseUI.swift']:
+for p in ['Sources/App/ToolsView.swift', 'Sources/App/RootView.swift']:
     strip_purchase_ui(p)
 
 tools = Path('Sources/App/ToolsView.swift').read_text(encoding='utf-8')
