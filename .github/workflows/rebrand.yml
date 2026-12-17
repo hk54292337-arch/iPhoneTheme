@@ -1,0 +1,29 @@
+name: Apply rebrand
+
+on:
+  push:
+    paths:
+      - '.github/workflows/rebrand.yml'
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply patch and trigger build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          python3 ci/apply-rebrand.py
+          git config user.email "ci@local"
+          git config user.name "ci"
+          rm -f ci/apply-rebrand.py .github/workflows/rebrand.yml
+          git add -A
+          git commit -m "chore: rebrand to IOS工具 with new icon"
+          git push origin HEAD:main
+          gh workflow run "Build IPA" --ref main --repo "$GITHUB_REPOSITORY"
