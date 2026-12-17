@@ -145,7 +145,8 @@ private final class QQLiquidGlassModel: ObservableObject {
         errorMessage = nil
         busy = true
         defer { busy = false }
-        let snapshot = await Task.detached { Self.fetch(preferred: selectedUIN) }.value
+        let preferred = selectedUIN
+        let snapshot = await Task.detached { Self.fetch(preferred: preferred) }.value
         apply(snapshot)
     }
 
@@ -192,7 +193,7 @@ private final class QQLiquidGlassModel: ObservableObject {
 }
 
 struct QQLiquidGlassView: View {
-    @StateObject private var model = QQLiquidGlassModel()
+    @StateObject private var model: QQLiquidGlassModel()
 
     var body: some View {
         List {
