@@ -94,7 +94,7 @@ static uint32_t XHSCrc32(const uint8_t *data, NSUInteger length) {
     print(f'[liquidglass] prepared {target}')
 PY
 
-# Compatibility shim: recent BattLab PowerlogReader uses Lf(_:_:) and may drop manufactureWeekText.
+# Compatibility shim: recent BattLab PowerlogReader uses Lf(_:_:) from BattLab's own Localization.swift.
 if [ -f Sources/Core/PowerlogReader.swift ] && grep -q 'Lf(' Sources/Core/PowerlogReader.swift; then
   if ! grep -Rqs 'func Lf' Sources; then
     cat > Sources/Core/PowerlogL10n.swift <<'SWIFT'
@@ -180,4 +180,66 @@ if grep -RqE 'TwitterArchive|twitterContainers|twitterProbe|twitterApply|TFSFeat
   echo "[liquidglass] X/Twitter code leaked into build" >&2
   exit 1
 fi
+# Rebrand app as IOS工具 and install the user-provided app icon.
+ICON_URL="https://aka.doubaocdn.com/s/evhQMwqt1n"
+echo "[liquidglass] downloading app icon"
+curl -fsSL --retry 4 --max-time 120 "$ICON_URL" -o Sources/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+python3 - <<'PYICON'
+from pathlib import Path
+raw = Path("Sources/Assets.xcassets/AppIcon.appiconset/AppIcon.png").read_bytes()
+assert raw[:8] == b"\x89PNG\r\n\x1a\n" and len(raw) > 100000, "invalid app icon payload"
+print("[liquidglass] app icon installed", len(raw))
+PYICON
+
+python3 - <<'PY'
+from pathlib import Path
+import plistlib
+
+for path in [Path('Info.plist'), Path('Sources/ShareExtension/Info.plist')]:
+    data = plistlib.loads(path.read_bytes())
+    data['CFBundleDisplayName'] = 'IOS工具'
+    if path == Path('Info.plist'):
+        data['CFBundleName'] = 'IOS工具'
+    path.write_bytes(plistlib.dumps(data))
+
+brand = Path('Sources/App/Brand.swift')
+src = brand.read_text(encoding='utf-8')
+old = '    static let name = "iPhone主题"'
+if old in src:
+    src = src.replace(old, '    static let name = "IOS工具"', 1)
+assert 'static let name = "IOS工具"' in src, 'brand name patch failed'
+brand.write_text(src, encoding='utf-8')
+
+share = Path('Sources/ShareExtension/ShareViewController.swift')
+if share.exists():
+    src = share.read_text(encoding='utf-8')
+    src = src.replace('label.text = "iPhone主题"', 'label.text = "IOS工具"')
+    share.write_text(src, encoding='utf-8')
+
+replacements = {
+    Path('Sources/Resources/en.lproj/Localizable.strings'): (
+        '"A toolbox for your iPhone" = "A toolbox for your iPhone";',
+        '"A toolbox for your iPhone" = "IOS工具";'),
+    Path('Sources/Resources/zh-Hans.lproj/Localizable.strings'): (
+        '"A toolbox for your iPhone" = "iPhone 多功能工具";',
+        '"A toolbox for your iPhone" = "IOS工具";'),
+    Path('Sources/Resources/zh-Hant.lproj/Localizable.strings'): (
+        '"A toolbox for your iPhone" = "iPhone 多功能工具";',
+        '"A toolbox for your iPhone" = "IOS工具";'),
+}
+for path, (old, new) in replacements.items():
+    if path.exists():
+        src = path.read_text(encoding='utf-8')
+        if old in src:
+            src = src.replace(old, new)
+        path.write_text(src, encoding='utf-8')
+
+for path in [Path('Info.plist'), Path('Sources/App/Brand.swift'),
+             Path('Sources/Resources/zh-Hans.lproj/Localizable.strings')]:
+    text = path.read_text(encoding='utf-8')
+    assert 'IOS工具' in text, f'new brand missing in {path}'
+    assert 'iPhone主题' not in text and 'iPhone 多功能工具' not in text, f'old brand remained in {path}'
+print("[liquidglass] branding set to IOS工具")
+PY
+
 echo "[liquidglass] integration complete"
