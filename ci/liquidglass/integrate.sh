@@ -51,7 +51,10 @@ for rel, header in notices.items():
         src = header + src
     if rel == 'Sources/XHSConfig.m':
         # Remove the zlib link dependency; use a small standard CRC32 implementation.
-        src = src.replace('#import <zlib.h>', '''static uint32_t XHSCrc32(const uint8_t *data, NSUInteger length) {
+        src = src.replace('#import <zlib.h>', '''#include <string.h>
+#include <dispatch/dispatch.h>
+
+static uint32_t XHSCrc32(const uint8_t *data, NSUInteger length) {
     static uint32_t table[256];
     static dispatch_once_t once;
     dispatch_once(&once, ^{
@@ -68,6 +71,7 @@ for rel, header in notices.items():
         src = src.replace('crc32(0, payload.bytes, (uInt)payload.length)', 'XHSCrc32(payload.bytes, payload.length)')
         assert 'crc32(' not in src.replace('XHSCrc32(', '')
     if rel == 'Sources/ExtraApps.swift':
+        src = src.replace('struct ExtraAppInfo: Identifiable, Equatable {', 'struct ExtraAppInfo: Identifiable, Equatable, Sendable {')
         # Remove X/Twitter enum cases, switch arms and implementation block.
         src = src.replace('    case twitter\n', '')
         src = src.replace('        case .twitter: return "X"\n', '')
@@ -89,6 +93,21 @@ for rel, header in notices.items():
     target.write_text(src, encoding='utf-8')
     print(f'[liquidglass] prepared {target}')
 PY
+
+# Compatibility shim: recent BattLab PowerlogReader uses Lf(_:_:) from BattLab's own Localization.swift.
+if [ -f Sources/Core/PowerlogReader.swift ] && grep -q 'Lf(' Sources/Core/PowerlogReader.swift; then
+  if ! grep -Rqs 'func Lf' Sources; then
+    cat > Sources/Core/PowerlogL10n.swift <<'SWIFT'
+// Build compatibility shim for BattLab PowerlogReader localization calls.
+import Foundation
+
+func Lf(_ key: String, _ args: CVarArg...) -> String {
+    String(format: NSLocalizedString(key, comment: ""), arguments: args)
+}
+SWIFT
+    echo "[liquidglass] added Lf localization shim for PowerlogReader"
+  fi
+fi
 
 # Bridge header for Swift.
 BRIDGE="Sources/Access/CardFace-Bridging-Header.h"

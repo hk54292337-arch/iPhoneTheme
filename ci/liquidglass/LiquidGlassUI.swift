@@ -339,8 +339,6 @@ private final class ExtraLiquidGlassModel: ObservableObject {
 private struct ExtraLiquidGlassPage: View {
     let appID: String
     let title: String
-    let icon: String
-    let tint: Color
     let footer: String
 
     @StateObject private var model = ExtraLiquidGlassModel()
@@ -351,19 +349,11 @@ private struct ExtraLiquidGlassPage: View {
     var body: some View {
         List {
             Section {
-                HStack(spacing: 12) {
-                    Image(systemName: icon)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 32, height: 32)
-                        .background(tint, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(title)
-                        Text(model.busy && model.info == nil ? "正在检测…" : (model.info?.status ?? "正在检测…"))
-                            .font(.caption)
-                            .foregroundStyle(available ? Color.secondary : Color.orange)
-                    }
+                HStack {
+                    Text("检测状态")
                     Spacer()
+                    Text(model.busy && model.info == nil ? "正在检测…" : (model.info?.status ?? "正在检测…"))
+                        .foregroundStyle(available ? Color.secondary : Color.orange)
                 }
 
                 Toggle(isOn: Binding(
@@ -430,8 +420,6 @@ struct WeiboLiquidGlassView: View {
         ExtraLiquidGlassPage(
             appID: "weibo",
             title: "微博",
-            icon: "eye.fill",
-            tint: .orange,
             footer: "开启或关闭前请先从后台彻底退出微博；重新打开微博后查看效果。"
         )
     }
@@ -442,8 +430,6 @@ struct TaobaoLiquidGlassView: View {
         ExtraLiquidGlassPage(
             appID: "taobao",
             title: "淘宝",
-            icon: "bag.fill",
-            tint: .red,
             footer: "开启或关闭前请先从后台彻底退出淘宝；重新打开淘宝后查看效果。"
         )
     }
@@ -454,8 +440,6 @@ struct XiaohongshuLiquidGlassView: View {
         ExtraLiquidGlassPage(
             appID: "xhs",
             title: "小红书",
-            icon: "book.fill",
-            tint: .pink,
             footer: "开启或关闭前请先从后台彻底退出小红书；重新打开小红书后查看效果。官方小红书首页/底栏液态玻璃需 iOS 27.1 及以上，低于该版本时此开关不可用。"
         )
     }
