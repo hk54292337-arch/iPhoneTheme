@@ -193,7 +193,7 @@ private final class QQLiquidGlassModel: ObservableObject {
 }
 
 struct QQLiquidGlassView: View {
-    @StateObject private var model: QQLiquidGlassModel()
+    @StateObject private var model = QQLiquidGlassModel()
 
     var body: some View {
         List {
