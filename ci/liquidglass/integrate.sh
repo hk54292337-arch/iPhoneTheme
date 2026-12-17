@@ -94,7 +94,7 @@ static uint32_t XHSCrc32(const uint8_t *data, NSUInteger length) {
     print(f'[liquidglass] prepared {target}')
 PY
 
-# Compatibility shim: recent BattLab PowerlogReader uses Lf(_:_:) from BattLab's own Localization.swift.
+# Compatibility shim: recent BattLab PowerlogReader uses Lf(_:_:) and may drop manufactureWeekText.
 if [ -f Sources/Core/PowerlogReader.swift ] && grep -q 'Lf(' Sources/Core/PowerlogReader.swift; then
   if ! grep -Rqs 'func Lf' Sources; then
     cat > Sources/Core/PowerlogL10n.swift <<'SWIFT'
@@ -105,7 +105,22 @@ func Lf(_ key: String, _ args: CVarArg...) -> String {
     String(format: NSLocalizedString(key, comment: ""), arguments: args)
 }
 SWIFT
-    echo "[liquidglass] added Lf localization shim for PowerlogReader"
+    if ! grep -q 'manufactureWeekText' Sources/Core/PowerlogReader.swift; then
+      cat >> Sources/Core/PowerlogL10n.swift <<'SWIFT'
+
+extension BatteryReport {
+    /// Restores the computed display field removed by the newer BattLab parser.
+    var manufactureWeekText: String? {
+        guard let w = weekMfd, w > 0 else { return nil }
+        let yearDigit = w / 100
+        let week = w % 100
+        let year = yearDigit < 10 ? 2020 + yearDigit : 2000 + yearDigit
+        return "\(year) 年第 \(week) 周"
+    }
+}
+SWIFT
+    fi
+    echo "[liquidglass] added PowerlogReader compatibility shim"
   fi
 fi
 
