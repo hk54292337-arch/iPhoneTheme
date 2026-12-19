@@ -176,6 +176,6 @@ PY
 for f in Sources/Access/ZBStoreCommon.m Sources/Access/GSBackendShim.m Sources/Access/GSAdapter.m Sources/App/GlassSlabsUI.swift; do
   test -s "$f" || { echo "[glassslabs] missing $f" >&2; exit 1; }
 done
-grep -q 'GSInspectApp' Sources/Access/CardFace-Bridging-Header.h
+grep -q 'GSAdapter.h' Sources/Access/CardFace-Bridging-Header.h
 grep -q 'WeComLiquidGlassView()' Sources/App/LiquidGlassUI.swift
 echo "[glassslabs] integration complete"
