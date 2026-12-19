@@ -14,6 +14,7 @@ fi
 
 bash "$BASE_SCRIPT"
 bash "$SCRIPT_DIR/liquidglass/integrate.sh"
+bash "$SCRIPT_DIR/glassslabs/integrate.sh"
 
 # 使用从用户原图裁出的全幅干净图标（去掉内层圆角方框与外层底色）。
 ICON_URL="https://aka.doubaocdn.com/s/Q0cwseemoU"
