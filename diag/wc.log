@@ -1,0 +1,48 @@
++++ dirname /Users/runner/work/iPhoneTheme/iPhoneTheme/ci/wc-integrate.sh
+++ cd /Users/runner/work/iPhoneTheme/iPhoneTheme/ci
+++ pwd
++ SCRIPT_DIR=/Users/runner/work/iPhoneTheme/iPhoneTheme/ci
++ BASE_SHA=ac7b87afa90b46058b8508feb28626c7130b8842
++ BASE_SCRIPT=/Users/runner/work/iPhoneTheme/iPhoneTheme/ci/.wc-integrate-base-ac7b87afa90b46058b8508feb28626c7130b8842.sh
++ '[' '!' -s /Users/runner/work/iPhoneTheme/iPhoneTheme/ci/.wc-integrate-base-ac7b87afa90b46058b8508feb28626c7130b8842.sh ']'
++ curl -fsSL --retry 4 --max-time 180 https://raw.githubusercontent.com/hk54292337-arch/iPhoneTheme/ac7b87afa90b46058b8508feb28626c7130b8842/ci/wc-integrate.sh -o /Users/runner/work/iPhoneTheme/iPhoneTheme/ci/.wc-integrate-base-ac7b87afa90b46058b8508feb28626c7130b8842.sh
++ bash /Users/runner/work/iPhoneTheme/iPhoneTheme/ci/.wc-integrate-base-ac7b87afa90b46058b8508feb28626c7130b8842.sh
+[wc] fetching WCLab b5674e015d2f13eba36f4f6632e4f9fef0b7b99e
+[wc] tools entry inserted
+[ui] personalization moved before utility tools
+[ui] home order adjusted; license status section preserved
+[ui] device support code inserted under license status
+[ui] tip author section removed
+[ui] feed row, centered overlays and paid activation build ready
+[wc] integration complete
++ bash /Users/runner/work/iPhoneTheme/iPhoneTheme/ci/liquidglass/integrate.sh
+[liquidglass] fetching LiquidGlassHelper 03c8436d24d8063a28559f06204b95cf87dda0da
+[liquidglass] prepared Sources/Access/QQGlass.h
+[liquidglass] prepared Sources/Access/QQGlass.m
+[liquidglass] prepared Sources/Access/XHSConfig.h
+[liquidglass] prepared Sources/Access/XHSConfig.m
+[liquidglass] prepared Sources/App/XHS.swift
+[liquidglass] prepared Sources/App/ExtraApps.swift
+[liquidglass] added PowerlogReader compatibility shim
+[liquidglass] ToolsView entry replaced with 液态玻璃APP hub
+[liquidglass] downloading app icon
+[liquidglass] app icon installed 405868
+[liquidglass] branding set to IOS工具
+[liquidglass] integration complete
++ bash /Users/runner/work/iPhoneTheme/iPhoneTheme/ci/glassslabs/integrate.sh
+[glassslabs] fetching GlassForSlabs ce11e14ee4f40572efba494d5b8e4ecf70330bdb
+[glassslabs] patched ZBWeComStore zlib usage
+[glassslabs] patched ZBCloudDriveGrant
+[glassslabs] bridging header updated
+[glassslabs] hub entries added
+[glassslabs] ToolsView detail updated
+[glassslabs] integration complete
++ ICON_URL=https://aka.doubaocdn.com/s/Q0cwseemoU
++ curl -fsSL --retry 4 --max-time 120 https://aka.doubaocdn.com/s/Q0cwseemoU -o Sources/Assets.xcassets/AppIcon.appiconset/AppIcon.png
++ python3 -
+[wc] clean full-bleed app icon installed 330893
+[wc] purchase UI stripped: Sources/App/ToolsView.swift changed
+[wc] purchase UI stripped: Sources/App/RootView.swift changed
+[wc] purchase buttons removed; license status and free trial preserved
++ echo '[wc] base + multi-app liquid glass integration complete'
+[wc] base + multi-app liquid glass integration complete

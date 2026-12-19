@@ -1,0 +1,16 @@
+::warning::You are using macOS on Intel x86_64.%0AWe do not provide support for this platform (as-of September 2026, announced August 2025).%0A%0AApple have dropped Intel x86_64 support in macOS Golden Gate (27).%0AGitHub Actions are dropping macOS Intel x86_64 runners in 2027.%0AHomebrew is a non-profit project run entirely by volunteers, not employees.%0AIf the biggest companies in the world cannot support macOS Intel x86_64%0Aany longer, sadly neither can we.%0A%0AHomebrew no longer builds bottles for this configuration.%0AExisting bottles may still work, but updated formulae may build from source.
+
+[34m==>[0m [1mDownloading https://raw.githubusercontent.com/Homebrew/homebrew-core/0a2dbd1c4102849b5efab3a6b486bbd6082360e1/Formula/x/xcodegen.rb[0m
+Already downloaded: /Users/runner/Library/Caches/Homebrew/downloads/c3342d21ec8821145fda0066378ff5a0cf7706110e7cf3ba0ba52e19bfd3ac5b--xcodegen.rb
+[32m==>[0m [1mFetching downloads for: [32mxcodegen[39m[0m
+✔︎ API Source xcodegen.rb
+✔︎ Formula xcodegen (2.49.1)
+[34m==>[0m [1mswift package resolve --disable-sandbox[0m
+[34m==>[0m [1mswift build --disable-sandbox --configuration release --jobs 4[0m
+🍺  /usr/local/Cellar/xcodegen/2.49.1: 38 files, 10MB, built in 6 minutes
+
+This is a Tier 3 configuration:
+  [4mhttps://docs.brew.sh/Support-Tiers#tier-3[24m
+Please do not file Homebrew issues for problems specific to Tier 3.
+Ask the community on Homebrew Discussions:
+  [4mhttps://github.com/orgs/Homebrew/discussions[24m
