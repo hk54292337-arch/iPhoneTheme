@@ -5,6 +5,7 @@
 //
 
 #import "GSAdapter.h"
+#import "ZBBackend.h"
 #import "ZBStores.h"
 
 static NSString *const kGSBiliCN = @"tv.danmaku.bilianime";
