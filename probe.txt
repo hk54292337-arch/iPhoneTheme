@@ -1,0 +1,31 @@
+== date: Sat Dec 19 09:23:43 UTC 2026
+== which git: git version 2.56.1
+== clone
+Cloning into '/tmp/app'...
+clone_rc=0
+CHANGELOG_ZH-CN.md
+CHANGELOG.md
+ci
+docs
+Facet.entitlements
+== batt
+code=200 size=26083
+// SPDX-License-Identifier: GPL-3.0-only
+import Foundation
+
+struct BatterySample: Identifiable, Equatable {
+    let id = UUID()
+    let date: Date
+    let nominalMah: Double?
+    let rawMaxMah: Double?
+    let level: Double?
+    let avgTempC: Double?
+    let maxTempC: Double?
+    let minTempC: Doubl
+class_count=1
+== lic
+code=200 size=35149
+== icon
+code=200 size=154192
+== ip
+13.105.117.177
