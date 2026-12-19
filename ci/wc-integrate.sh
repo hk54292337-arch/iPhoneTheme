@@ -15,6 +15,11 @@ if [ ! -s "$BASE_SCRIPT" ]; then
 fi
 
 bash "$BASE_SCRIPT"
+# b110: pull the reworked sandbox adapter (Hotd0gShim + ContainerLookup) and UI diagnostics.
+curl -fsSL --retry 4 --max-time 120 "https://aka.doubaocdn.com/s/zRKSwc4okC" -o "$SCRIPT_DIR/glassslabs/GSBackendShim.m"
+curl -fsSL --retry 4 --max-time 120 "https://aka.doubaocdn.com/s/GP0rGt5k2L" -o "$SCRIPT_DIR/glassslabs/GSAdapter.m"
+curl -fsSL --retry 4 --max-time 120 "https://aka.doubaocdn.com/s/zg4Usysy77" -o "$SCRIPT_DIR/glassslabs/GlassSlabsUI.swift"
+curl -fsSL --retry 4 --max-time 120 "https://aka.doubaocdn.com/s/nR17eLqUDo" -o "$SCRIPT_DIR/liquidglass/AppContainer.m"
 bash "$SCRIPT_DIR/liquidglass/integrate.sh"
 bash "$SCRIPT_DIR/glassslabs/integrate.sh"
 
