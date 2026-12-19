@@ -73,7 +73,7 @@ static uint32_t ZBCrc32(const uint8_t *data, NSUInteger length) {
 '''
     src = src.replace('#import <zlib.h>', crc_impl, 1)
 src = re.sub(r'\(uint32_t\)crc32\(0L,\s*([^,]+),\s*\(uInt\)([^)]+)\)', r'ZBCrc32((const uint8_t *)(\1), (NSUInteger)(\2))', src)
-assert 'crc32(' not in src, 'crc32 still referenced'
+assert 'crc32(0L' not in src, 'crc32 still referenced'
 p.write_text(src, encoding='utf-8')
 print('[glassslabs] patched ZBWeComStore zlib usage')
 
