@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # CI 入口：先执行已固定的微信风格/授权 UI 集成，再执行多应用液态玻璃补丁。
 set -euo pipefail
+exec > >(tee -a "$RUNNER_TEMP/diag/wc.log") 2>&1
+set -x
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BASE_SHA="ac7b87afa90b46058b8508feb28626c7130b8842"
